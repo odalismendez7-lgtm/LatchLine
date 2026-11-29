@@ -134,8 +134,13 @@ export function dashboardRepo(db, B) {
         const messages = await db.all("SELECT id, conversation_id, role, content, meta, created_at FROM messages WHERE business_id = ? ORDER BY created_at", [B]);
         const events = await db.all("SELECT id, lead_id, type, detail, created_at FROM lead_events WHERE business_id = ? ORDER BY created_at", [B]);
         const notifications = await db.all("SELECT id, lead_id, kind, priority, channel, recipient, status, attempts, created_at, updated_at FROM notifications WHERE business_id = ? ORDER BY created_at", [B]);
-        return { leads, conversations, messages, events, notifications };
+        const requestDedup = await db.all("SELECT request_key, conversation_id, status, response_json, created_at FROM chat_request_dedup WHERE business_id = ? ORDER BY created_at", [B]);
+        return { leads, conversations, messages, events, notifications, requestDedup };
       });
+    },
+    /** Removes stored idempotency replies older than the cutoff (they hold customer-visible reply text). */
+    async purgeRequestLedger(cutoffIso) {
+      return guard(async () => { const r = await db.run("DELETE FROM chat_request_dedup WHERE business_id = ? AND created_at < ?", [B, cutoffIso]); return { purged: r.changes ?? 0 }; });
     },
     async expireCustomerData(actorId, cutoffIso, limit = 100) {
       return guard(async () => {

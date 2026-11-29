@@ -273,3 +273,9 @@ Limits of this run (what it does NOT show):
 ## 2026-11-27: Step 5 authentication and tenant security
 
 GitHub Actions PR run: [45918958546](https://github.com/odalismendez7-lgtm/LatchLine/actions/runs/45918958546) — **1,279 passed, 0 failed**. New regression coverage verifies concurrent owner demotions/removals cannot leave a business ownerless, revoked/expired invitations cannot create memberships, and failed repeated invitation revocation is not audited as successful. The full suite also covers password hashing, sessions, CSRF, role authorization, tenant scoping, and cross-tenant HTTP access. No hosted D1 or real mail delivery was tested.
+
+## 2026-11-28: Independent Stage 6 audit (branch codex/latchline-completion)
+- Baseline before repairs: `npm test` 1291/1291 (the five new audit tests were not yet present).
+- New `tests/audit.dedup.test.mjs` (5 tests) reproduced real defects first (4 failed on the unrepaired code, plus a retry-409 failure), now all pass: lead deletion with a ledger row; 12-month retention sweep with a ledger row; failure after the key claim does not block the retry; scheduled 24 h purge of stored replies; privacy export covers the ledger.
+- After repairs: full `npm test` 1295/1296; the one failure was the real `wrangler d1 migrations apply --local` test expecting 9 migrations (now 10, an outdated count; this also shows wrangler applied migration 0010 cleanly). After updating that count, `tests/workerd.probe.test.mjs` re-run: 13/13, `tests/audit.dedup.test.mjs` + `tests/db.test.mjs`: 41/41. A single full-suite run after that last count edit was NOT repeated.
+- Not verified: hosted D1, real email delivery, real AI provider, real browsers/assistive tech.

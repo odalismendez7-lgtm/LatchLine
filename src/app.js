@@ -24,6 +24,8 @@ import { WIDGET_JS, WIDGET_VERSION } from "./widget/widget.bundle.js";
 import { retentionCutoff12Months } from "./util/retention.js";
 
 const MAX_BODY_BYTES = 8 * 1024;
+const DEDUP_STALE_MS = 2 * 60 * 1000; // a "processing" claim older than this is considered abandoned
+const DEDUP_TTL_MS = 24 * 60 * 60 * 1000; // stored replies are removed after a day
 const PACKS = { plumbing: plumbingPack };
 
 
@@ -114,7 +116,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
     const retentionCutoff = retentionCutoff12Months(now());
     try {
       for (const id of await platform.activeBusinessIds()) {
-        try { const T = forBusiness(db, id); out.reconciled += (await T.notifications.reconcileMissing({ now: new Date(now()).toISOString() })).enqueued; const swept = await T.dashboard.expireCustomerData("system_retention", retentionCutoff, 100); out.retentionDeleted += swept.deleted; if (swept.hasMore) out.retentionHasMore++; }
+        try { const T = forBusiness(db, id); out.reconciled += (await T.notifications.reconcileMissing({ now: new Date(now()).toISOString() })).enqueued; await T.dashboard.purgeRequestLedger(new Date(now() - DEDUP_TTL_MS).toISOString()); const swept = await T.dashboard.expireCustomerData("system_retention", retentionCutoff, 100); out.retentionDeleted += swept.deleted; if (swept.hasMore) out.retentionHasMore++; }
         catch { if (!out.errors.includes("scheduled_tenant_failed")) out.errors.push("scheduled_tenant_failed"); }
       }
     } catch { out.errors.push("database_unavailable"); }
@@ -235,14 +237,22 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
             const requestFingerprint = await hashKey(salt, "chat-request", JSON.stringify({ message: normalized.value, conversationId }));
             const t = new Date(now()).toISOString();
             const claim = await db.run("INSERT OR IGNORE INTO chat_request_dedup (business_id, request_key, payload_hash, status, created_at, updated_at) VALUES (?,?,?, 'processing', ?, ?)", [business.id, requestKey, requestFingerprint, t, t]);
-            const record = await db.first("SELECT status, payload_hash, response_json FROM chat_request_dedup WHERE business_id = ? AND request_key = ?", [business.id, requestKey]);
+            const record = await db.first("SELECT status, payload_hash, response_json, updated_at FROM chat_request_dedup WHERE business_id = ? AND request_key = ?", [business.id, requestKey]);
             if (!record) throw new Error("Dedup claim missing");
             if (record.payload_hash !== requestFingerprint) return json({ error: "Idempotency key was already used for a different request", code: "idempotency_key_conflict" }, 409, origin);
             if (record.status === "completed" && record.response_json) return json(JSON.parse(record.response_json), 200, origin);
-            if (record.status === "processing" && !claim.changes) return json({ error: "Request already processing", retryable: true }, 409, origin);
+            if (record.status === "processing" && !claim.changes) {
+              // Audit fix: a claim abandoned by a crashed or failed request must not block the customer's retry forever.
+              // A claim older than DEDUP_STALE_MS is taken over atomically (compare-and-set on its updated_at).
+              const stale = Number.isFinite(Date.parse(record.updated_at)) && Date.parse(t) - Date.parse(record.updated_at) > DEDUP_STALE_MS;
+              const took = stale ? await db.run("UPDATE chat_request_dedup SET updated_at = ? WHERE business_id = ? AND request_key = ? AND status = 'processing' AND updated_at = ?", [t, business.id, requestKey, record.updated_at]) : { changes: 0 };
+              if (took.changes !== 1) return json({ error: "Request already processing", retryable: true }, 409, origin);
+            }
             dedupClaimed = true;
           }
 
+          let dedupDone = false;
+          try {
           const kb = await loadKnowledge(business.id);
           const result = await handleMessage(
             { db, businessId: business.id, kb, router, pack: PACKS[business.industry] ?? plumbingPack, showMockReplies },
@@ -258,11 +268,18 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
             leadStatus: result.leadStatus, persisted: result.persisted, degraded: { database: result.degraded.database, ai: result.degraded.ai },
             mode, notice: mode === "live-ai" ? "Live AI is enabled; the platform is not yet production-ready." : "Development build: mock AI only, not production-ready.",
           };
-          if (dedupClaimed) {
+          // Only a reply that really was saved may be replayed. A "could not save" answer must not be replayed to a retry
+          // after the database has recovered, or the customer's message would never be saved.
+          if (dedupClaimed && result.persisted !== false && !result.degraded?.database) {
             const t = new Date(now()).toISOString();
             await db.run("UPDATE chat_request_dedup SET status = 'completed', conversation_id = ?, response_json = ?, updated_at = ? WHERE business_id = ? AND request_key = ? AND status = 'processing'", [result.conversationId, JSON.stringify(responseBody), t, business.id, requestKey]);
+            dedupDone = true;
           }
           return json(responseBody, 200, origin);
+          } finally {
+            // Any exit without a stored reply (error, 400, failed save) gives the claim back so the retry can run.
+            if (dedupClaimed && !dedupDone) await db.run("DELETE FROM chat_request_dedup WHERE business_id = ? AND request_key = ? AND status = 'processing'", [business.id, requestKey]).catch(() => {});
+          }
           } catch (e) {
             // Anything unexpected (limiter store, database, engine): a person describing an emergency still gets the safety guidance.
             // No private data is in that reply, so when the origin cannot be verified (the database may be the thing that failed) it is readable from any site.
