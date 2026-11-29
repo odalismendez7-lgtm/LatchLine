@@ -15,6 +15,14 @@ export function dashboardRepo(db, B) {
   const leadCols = `id, name, phone, email, zip, address_line1, address_line2, city, state, issue_category, issue_text, urgency, preferred_contact, preferred_time, emergency, status, duplicate_count, zip_in_verified_area, summary, created_at, updated_at, ${CONTACT_MISSING}`;
 
   return Object.freeze({
+    /** Counts (never stores) an emergency message that could not be saved. One row per business per hour, capped. */
+    async recordEmergencyRejection(nowMs) {
+      const hour = new Date(Math.floor(nowMs / 3600000) * 3600000).toISOString();
+      return guard(() => db.run("INSERT INTO emergency_rejections (business_id, hour, n) VALUES (?, ?, 1) ON CONFLICT (business_id, hour) DO UPDATE SET n = n + 1 WHERE business_id = ? AND n < 1000", [B, hour, B]));
+    },
+    async recentEmergencyRejections(nowMs, windowMs = 24 * 3600000) {
+      return guard(async () => (await db.first("SELECT COALESCE(SUM(n), 0) n FROM emergency_rejections WHERE business_id = ? AND hour >= ?", [B, new Date(Math.floor((nowMs - windowMs) / 3600000) * 3600000).toISOString()])).n);
+    },
     async overview() {
       return guard(async () => {
         const one = async (sql, p = []) => (await db.first(sql, [B, ...p])).n;
@@ -140,7 +148,11 @@ export function dashboardRepo(db, B) {
     },
     /** Removes stored idempotency replies older than the cutoff (they hold customer-visible reply text). */
     async purgeRequestLedger(cutoffIso) {
-      return guard(async () => { const r = await db.run("DELETE FROM chat_request_dedup WHERE business_id = ? AND created_at < ?", [B, cutoffIso]); return { purged: r.changes ?? 0 }; });
+      return guard(async () => {
+        const r = await db.run("DELETE FROM chat_request_dedup WHERE business_id = ? AND created_at < ?", [B, cutoffIso]);
+        await db.run("DELETE FROM emergency_rejections WHERE business_id = ? AND hour < ?", [B, new Date(Date.parse(cutoffIso) - 6 * 24 * 3600000).toISOString()]);
+        return { purged: r.changes ?? 0 };
+      });
     },
     async expireCustomerData(actorId, cutoffIso, limit = 100) {
       return guard(async () => {
