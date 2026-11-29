@@ -229,6 +229,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           // The ledger is tenant-scoped and claimed atomically via INSERT OR IGNORE.
           const requestKey = request.headers.get("Idempotency-Key") || "";
           let dedupClaimed = false;
+          let dedupClaimToken = null;
           const conversationId = typeof body.conversationId === "string" ? body.conversationId.slice(0, 80) : null;
           if (requestKey) {
             if (!/^[A-Za-z0-9._:-]{8,128}$/.test(requestKey)) return json({ error: "Invalid idempotency key" }, 400, origin);
@@ -236,7 +237,11 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
             // must not silently replay a response belonging to a different message.
             const requestFingerprint = await hashKey(salt, "chat-request", JSON.stringify({ message: normalized.value, conversationId }));
             const t = new Date(now()).toISOString();
-            const claim = await db.run("INSERT OR IGNORE INTO chat_request_dedup (business_id, request_key, payload_hash, status, created_at, updated_at) VALUES (?,?,?, 'processing', ?, ?)", [business.id, requestKey, requestFingerprint, t, t]);
+            // Each active attempt owns a unique fencing token. A stale takeover replaces
+            // it atomically; the previous request can no longer complete or release the claim.
+            const claimToken = crypto.randomUUID();
+            dedupClaimToken = claimToken;
+            const claim = await db.run("INSERT OR IGNORE INTO chat_request_dedup (business_id, request_key, payload_hash, status, created_at, updated_at, claim_token) VALUES (?,?,?, 'processing', ?, ?, ?)", [business.id, requestKey, requestFingerprint, t, t, claimToken]);
             const record = await db.first("SELECT status, payload_hash, response_json, updated_at FROM chat_request_dedup WHERE business_id = ? AND request_key = ?", [business.id, requestKey]);
             if (!record) throw new Error("Dedup claim missing");
             if (record.payload_hash !== requestFingerprint) return json({ error: "Idempotency key was already used for a different request", code: "idempotency_key_conflict" }, 409, origin);
@@ -245,7 +250,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
               // Audit fix: a claim abandoned by a crashed or failed request must not block the customer's retry forever.
               // A claim older than DEDUP_STALE_MS is taken over atomically (compare-and-set on its updated_at).
               const stale = Number.isFinite(Date.parse(record.updated_at)) && Date.parse(t) - Date.parse(record.updated_at) > DEDUP_STALE_MS;
-              const took = stale ? await db.run("UPDATE chat_request_dedup SET updated_at = ? WHERE business_id = ? AND request_key = ? AND status = 'processing' AND updated_at = ?", [t, business.id, requestKey, record.updated_at]) : { changes: 0 };
+              const took = stale ? await db.run("UPDATE chat_request_dedup SET updated_at = ?, claim_token = ? WHERE business_id = ? AND request_key = ? AND status = 'processing' AND updated_at = ?", [t, claimToken, business.id, requestKey, record.updated_at]) : { changes: 0 };
               if (took.changes !== 1) return json({ error: "Request already processing", retryable: true }, 409, origin);
             }
             dedupClaimed = true;
@@ -272,13 +277,15 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           // after the database has recovered, or the customer's message would never be saved.
           if (dedupClaimed && result.persisted !== false && !result.degraded?.database) {
             const t = new Date(now()).toISOString();
-            await db.run("UPDATE chat_request_dedup SET status = 'completed', conversation_id = ?, response_json = ?, updated_at = ? WHERE business_id = ? AND request_key = ? AND status = 'processing'", [result.conversationId, JSON.stringify(responseBody), t, business.id, requestKey]);
-            dedupDone = true;
+            const completed = await db.run("UPDATE chat_request_dedup SET status = 'completed', conversation_id = ?, response_json = ?, updated_at = ?, claim_token = NULL WHERE business_id = ? AND request_key = ? AND status = 'processing' AND claim_token = ?", [result.conversationId, JSON.stringify(responseBody), t, business.id, requestKey, dedupClaimToken]);
+            // A stale request may finish after a newer owner took over. It must never
+            // overwrite that owner's result or consider itself the successful owner.
+            dedupDone = completed.changes === 1;
           }
           return json(responseBody, 200, origin);
           } finally {
             // Any exit without a stored reply (error, 400, failed save) gives the claim back so the retry can run.
-            if (dedupClaimed && !dedupDone) await db.run("DELETE FROM chat_request_dedup WHERE business_id = ? AND request_key = ? AND status = 'processing'", [business.id, requestKey]).catch(() => {});
+            if (dedupClaimed && !dedupDone) await db.run("DELETE FROM chat_request_dedup WHERE business_id = ? AND request_key = ? AND status = 'processing' AND claim_token = ?", [business.id, requestKey, dedupClaimToken]).catch(() => {});
           }
           } catch (e) {
             // Anything unexpected (limiter store, database, engine): a person describing an emergency still gets the safety guidance.
