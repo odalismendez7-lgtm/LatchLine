@@ -93,6 +93,12 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
       if (text == null) return null;
       const safety = detectEmergency(text, { pack: plumbingPack });
       if (!safety.emergency) return null;
+      // Tell the business it happened (a count only). Best effort: only for a registered site and origin, never blocks the reply.
+      try {
+        const b = await platform.businessBySiteKey(body?.siteKey);
+        const o = request.headers.get("Origin") || "";
+        if (b && b.status === "active" && o && b.origins.includes(o)) await forBusiness(db, b.id).dashboard.recordEmergencyRejection(now());
+      } catch { /* the customer's safety reply matters more than the counter */ }
       return {
         reply: `${composeSafetyReply(safety, { leadSystemConnected: false })}\n\n${NOT_SAVED[reason] ?? NOT_SAVED.unavailable}`,
         conversationId: null, urgent: true, leadStatus: "not_saved", persisted: false, rateLimited: reason === "rate", notSavedReason: reason,

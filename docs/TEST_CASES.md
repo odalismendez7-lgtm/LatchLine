@@ -284,3 +284,5 @@ GitHub Actions PR run: [45918958546](https://github.com/odalismendez7-lgtm/Latch
 - GitHub Actions `test` job on c4a9c4f: success (on the earlier commit 099b4e6 it failed on stale migration counts, fixed later). A separate Cloudflare "Workers Builds: latchline" check failed on both commits; its cause is not visible from here.
 - Local `npm test` on c4a9c4f: 1297/1297. After adding `tests/audit.fencing.app.test.mjs` (3 tests: late original request after takeover through the real handler, 6 parallel same-key requests, failed save releases the claim) and `tests/audit.modelprivacy.test.mjs` (1 test: `redact`): 1301/1301.
 - Not run / not possible: hosted D1 (wrangler not logged in), real Resend/OpenAI (no keys), real screen readers, native Spanish review.
+
+- 2026-11-29 (later): KI-59 counter implemented (migration 0012, `tests/audit.emergencyreject.test.mjs`, 3 tests). Local full `npm test`: 1304/1304. Migration-list tests updated to 12 migrations (outdated counts, not weakened).
