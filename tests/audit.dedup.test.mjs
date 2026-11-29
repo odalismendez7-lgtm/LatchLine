@@ -50,6 +50,23 @@ describe("audit: idempotency ledger vs deletion and retention", () => {
     const b = await w.chat({ message: "my sink is leaking" }, "key-retry-abcdefgh");
     assert.notEqual(b.status, 409, `first=${a.status} retry=${b.status} ${JSON.stringify(b.body).slice(0, 120)}`);
   });
+  test("a stale request owner cannot complete or delete a claim after takeover", async () => {
+    const w = await world();
+    const t0 = new Date(Date.parse("2026-06-01T12:00:00Z")).toISOString();
+    await w.db.run("INSERT INTO chat_request_dedup (business_id, request_key, payload_hash, status, created_at, updated_at, claim_token) VALUES (?,?,?,?,?,?,?)", ["acme", "key-fence-abcdefgh", "fingerprint", "processing", t0, t0, "old-owner"]);
+    w.advance(3 * 60 * 1000);
+    const t1 = new Date(Date.parse("2026-06-01T12:03:00Z")).toISOString();
+    const takeover = await w.db.run("UPDATE chat_request_dedup SET updated_at = ?, claim_token = ? WHERE business_id = ? AND request_key = ? AND status = 'processing' AND updated_at = ?", [t1, "new-owner", "acme", "key-fence-abcdefgh", t0]);
+    assert.equal(takeover.changes, 1);
+    const oldComplete = await w.db.run("UPDATE chat_request_dedup SET status = 'completed', response_json = ?, claim_token = NULL WHERE business_id = ? AND request_key = ? AND status = 'processing' AND claim_token = ?", ['{"reply":"stale"}', "acme", "key-fence-abcdefgh", "old-owner"]);
+    const oldCleanup = await w.db.run("DELETE FROM chat_request_dedup WHERE business_id = ? AND request_key = ? AND status = 'processing' AND claim_token = ?", ["acme", "key-fence-abcdefgh", "old-owner"]);
+    assert.equal(oldComplete.changes, 0, "stale owner cannot overwrite the new owner's result");
+    assert.equal(oldCleanup.changes, 0, "stale owner cannot release the new owner's claim");
+    const row = await w.db.first("SELECT status, claim_token, response_json FROM chat_request_dedup WHERE business_id = ? AND request_key = ?", ["acme", "key-fence-abcdefgh"]);
+    assert.equal(row.status, "processing");
+    assert.equal(row.claim_token, "new-owner");
+    assert.equal(row.response_json, null);
+  });
   test("ledger rows are purged by the scheduled job (no indefinite storage of replies)", async () => {
     const w = await world();
     await w.chat({ message: "my sink is leaking" }, "key-1-abcdefgh");
