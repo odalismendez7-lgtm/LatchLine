@@ -32,6 +32,7 @@ import { forBusiness } from "../db/tenant.js";
 import { VARIANTS, MAX_CONTACT_REVISIONS } from "../db/notifications.js";
 import { wantsHuman } from "./handoff.js";
 import { analyze, fingerprint } from "./signals.js";
+import { redact } from "../util/redact.js";
 import { pick, promptsFor, retriesFor, whyFor, SAY } from "./phrases.js";
 
 export const MAX_MESSAGES_PER_CONVERSATION = 60;
@@ -131,7 +132,8 @@ function systemPrompt(grounding) {
 
 async function askAi({ router, grounding, history, message, showMockReplies }) {
   if (!router) return { used: false, reason: "no_router" };
-  const msgs = [...history.slice(-HISTORY_TURNS * 2), { role: "user", content: message }];
+  // Data minimisation: the provider only needs the question, never phone numbers, emails or street addresses.
+  const msgs = [...history.slice(-HISTORY_TURNS * 2), { role: "user", content: message }].map((m) => ({ ...m, content: redact(m.content) }));
   let r;
   try {
     r = await router.generate({ system: systemPrompt(grounding), messages: msgs, maxTokens: 200, timeoutMs: 6000 });

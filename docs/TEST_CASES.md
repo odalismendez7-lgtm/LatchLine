@@ -279,3 +279,8 @@ GitHub Actions PR run: [45918958546](https://github.com/odalismendez7-lgtm/Latch
 - New `tests/audit.dedup.test.mjs` (5 tests) reproduced real defects first (4 failed on the unrepaired code, plus a retry-409 failure), now all pass: lead deletion with a ledger row; 12-month retention sweep with a ledger row; failure after the key claim does not block the retry; scheduled 24 h purge of stored replies; privacy export covers the ledger.
 - After repairs: full `npm test` 1295/1296; the one failure was the real `wrangler d1 migrations apply --local` test expecting 9 migrations (now 10, an outdated count; this also shows wrangler applied migration 0010 cleanly). After updating that count, `tests/workerd.probe.test.mjs` re-run: 13/13, `tests/audit.dedup.test.mjs` + `tests/db.test.mjs`: 41/41. A single full-suite run after that last count edit was NOT repeated.
 - Not verified: hosted D1, real email delivery, real AI provider, real browsers/assistive tech.
+
+## 2026-11-29: Stage 6 final verification (branch claude/stage6-finish, based on codex/idempotency-ownership-fencing c4a9c4f)
+- GitHub Actions `test` job on c4a9c4f: success (on the earlier commit 099b4e6 it failed on stale migration counts, fixed later). A separate Cloudflare "Workers Builds: latchline" check failed on both commits; its cause is not visible from here.
+- Local `npm test` on c4a9c4f: 1297/1297. After adding `tests/audit.fencing.app.test.mjs` (3 tests: late original request after takeover through the real handler, 6 parallel same-key requests, failed save releases the claim) and `tests/audit.modelprivacy.test.mjs` (1 test: `redact`): 1301/1301.
+- Not run / not possible: hosted D1 (wrangler not logged in), real Resend/OpenAI (no keys), real screen readers, native Spanish review.
