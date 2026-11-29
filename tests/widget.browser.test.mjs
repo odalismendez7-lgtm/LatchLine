@@ -66,13 +66,13 @@ describe("mounting and tenant binding (desktop)", { skip }, () => {
       await ctx.close();
     }
   });
-  test("data attributes cannot redirect the widget or choose a tenant: the API is the script's own origin, requests carry only siteKey/message/conversationId", async () => {
+  test("data attributes cannot redirect the widget or choose a tenant: the API is the script's own origin, requests carry only siteKey/message/conversationId/clientMessageId (7C)", async () => {
     const b = await biz({ html: { attrs: `data-business-id="other" data-tenant="other" data-api="https://evil.example" data-base-url="https://evil.example"` } });
     const { ctx, page, reqs } = await open(b); await openChat(page);
     await say(page, "hello there"); await replied(page, 2);
     assert.ok(reqs.length >= 2 && reqs.every((r) => !r.url.includes("evil")), "all traffic goes to the API origin");
     const chat = reqs.find((r) => r.url === "/api/chat");
-    assert.deepEqual(Object.keys(chat.body).sort(), ["conversationId", "message", "siteKey"]);
+    assert.deepEqual(Object.keys(chat.body).sort(), ["clientMessageId", "conversationId", "message", "siteKey"]);
     assert.equal(chat.body.siteKey, b.key);
     await ctx.close();
   });

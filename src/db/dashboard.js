@@ -12,7 +12,7 @@ export function dashboardRepo(db, B) {
     sql: "INSERT INTO audit_log (id, business_id, actor, action, target, detail, created_at) VALUES (?,?,?,?,?,?,?)",
     params: [newId("aud"), B, actor, action, target ?? null, json(detail), nowIso()],
   });
-  const leadCols = `id, name, phone, email, zip, issue_category, issue_text, urgency, preferred_contact, preferred_time, emergency, status, duplicate_count, zip_in_verified_area, summary, created_at, updated_at, ${CONTACT_MISSING}`;
+  const leadCols = `id, name, phone, email, zip, address, unit, issue_category, issue_text, urgency, preferred_contact, preferred_time, emergency, status, duplicate_count, zip_in_verified_area, summary, created_at, updated_at, ${CONTACT_MISSING}`;
 
   return Object.freeze({
     async overview() {

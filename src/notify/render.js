@@ -15,7 +15,8 @@ export function renderNotification({ kind, priority, variant = null, channel, bu
   const zip = line(lead.zip, 5) || "(no ZIP)";
   const issue = line(lead.issue_text, 200) || "(no description)";
   const cats = (Array.isArray(lead.emergency_categories) ? lead.emergency_categories : []).map((c) => CATEGORY_LABELS[c] ?? "emergency").join(", ");
-  const contactLine = `${name}, ${phone}, ZIP ${zip}`;
+  const where = [line(lead.address, 120), lead.unit ? `unit ${line(lead.unit, 20)}` : ""].filter(Boolean).join(", ");
+  const contactLine = `${name}, ${phone}${where ? `, ${where}` : ""}, ZIP ${zip}`;
   const biz = line(business?.name, 80) || "your business";
 
   const reachable = !!(lead.phone || lead.email);

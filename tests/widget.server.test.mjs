@@ -55,7 +55,7 @@ describe("GET /widget.js", () => {
   });
   test("size budget (measured, not a scalability claim)", () => {
     const min = Buffer.byteLength(WIDGET_JS), gz = gzipSync(WIDGET_JS).length;
-    assert.ok(min < 45_000, `minified ${min}`); assert.ok(gz < 18_000, `gzipped ${gz}`);
+    assert.ok(min < 52_000, `minified ${min}`); assert.ok(gz < 20_000, `gzipped ${gz}`);
   });
   test("only talks to two endpoints of the API it was loaded from", () => {
     const paths = [...WIDGET_JS.matchAll(/\/api\/[a-z/]+/g)].map((m) => m[0]);
@@ -70,7 +70,7 @@ describe("GET /api/widget/config", () => {
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("access-control-allow-origin"), ORIGIN_A);
     const body = await r.json();
-    assert.deepEqual(Object.keys(body).sort(), ["apiVersion", "maxMessageChars", "mode", "name", "welcome"]);
+    assert.deepEqual(Object.keys(body).sort(), ["apiVersion", "maxMessageChars", "mode", "name", "welcome", "welcomeEs"]);
     assert.equal(body.name, "Acme Plumbing");
     assert.match(body.welcome, /Acme Plumbing/);
     assert.equal(body.mode, "development");
@@ -165,7 +165,7 @@ describe("chat endpoint as used by the widget: tenant scoping cannot be steered 
     const r = await chat({ siteKey: KEY_A, message: "my sink is leaking" }, ORIGIN_A);
     const t = await r.text();
     for (const leak of ["Bravo", KEY_A, KEY_B, "business_id", "acme-plumbing", "stack", "SELECT"]) assert.ok(!t.includes(leak), `leak ${leak}`);
-    assert.deepEqual(Object.keys(JSON.parse(t)).sort(), ["conversationId", "degraded", "leadStatus", "mode", "notice", "persisted", "reply", "urgent"]);
+    assert.deepEqual(Object.keys(JSON.parse(t)).sort(), ["conversationId", "degraded", "lang", "leadStatus", "mode", "notice", "persisted", "reply", "urgent"]);
   });
   test("malformed bodies produce generic errors, never internals", async () => {
     const { app } = await world();

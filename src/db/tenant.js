@@ -69,6 +69,38 @@ export function forBusiness(db, businessId) {
     params: [newId("aud"), B, "system", action, target ?? null, json(detail), nowIso()],
   });
 
+  // Stage 7C (KI-65): one receipt per client message id, so a retried message is answered from the stored response
+  // and never processed twice. claim() is atomic (INSERT OR IGNORE on the primary key); a stale claim left by a
+  // crashed request is taken over with a compare-and-set on its created_at.
+  const receipts = {
+    async claim({ id, hash, staleMs = 120_000 }) {
+      return guard(async () => {
+        const t = nowIso();
+        const ins = await db.run("INSERT OR IGNORE INTO message_receipts (business_id, client_message_id, request_hash, status, created_at) VALUES (?,?,?,?,?)", [B, id, hash, "processing", t]);
+        if (ins.changes === 1) return { state: "claimed" };
+        const r = await db.first("SELECT request_hash, status, response_json, created_at FROM message_receipts WHERE business_id = ? AND client_message_id = ?", [B, id]);
+        if (!r) return { state: "inProgress" };
+        if (r.request_hash !== hash) return { state: "conflict" };
+        if (r.status === "done") return { state: "replay", response: parse(r.response_json, null) };
+        if (Date.parse(t) - Date.parse(r.created_at) > staleMs) {
+          const up = await db.run("UPDATE message_receipts SET created_at = ? WHERE business_id = ? AND client_message_id = ? AND status = 'processing' AND created_at = ?", [t, B, id, r.created_at]);
+          if (up.changes === 1) return { state: "claimed" };
+        }
+        return { state: "inProgress" };
+      });
+    },
+    async complete(id, response) {
+      return guard(async () => { await db.run("UPDATE message_receipts SET status = 'done', response_json = ? WHERE business_id = ? AND client_message_id = ? AND status = 'processing'", [json(response), B, id]); });
+    },
+    // A request that failed before producing an answer gives its claim back so the customer's retry can run.
+    async release(id) {
+      return guard(async () => { await db.run("DELETE FROM message_receipts WHERE business_id = ? AND client_message_id = ? AND status = 'processing'", [B, id]); });
+    },
+    async purge(beforeIso) {
+      return guard(async () => (await db.run("DELETE FROM message_receipts WHERE business_id = ? AND created_at < ?", [B, beforeIso])).changes);
+    },
+  };
+
   const conversations = {
     async create() {
       return guard(async () => {
@@ -130,10 +162,10 @@ export function forBusiness(db, businessId) {
         const id = newId("led"), t = nowIso();
         await db.batch([
           {
-            sql: `INSERT INTO leads (id, business_id, conversation_id, name, phone, email, zip, issue_category, issue_text, urgency,
+            sql: `INSERT INTO leads (id, business_id, conversation_id, name, phone, email, zip, address, unit, issue_category, issue_text, urgency,
                   preferred_contact, preferred_time, emergency, emergency_categories, zip_in_verified_area, summary, created_at, updated_at)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-            params: [id, B, conversationId, lead.name ?? null, lead.phone ?? null, lead.email ?? null, lead.zip ?? null,
+                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            params: [id, B, conversationId, lead.name ?? null, lead.phone ?? null, lead.email ?? null, lead.zip ?? null, lead.address ?? null, lead.unit ?? null,
               lead.issueCategory ?? null, lead.issueText ?? null, lead.urgency ?? null, lead.preferredContact ?? null,
               lead.preferredTime ?? null, lead.emergency ? 1 : 0, json(lead.emergencyCategories ?? []),
               lead.zipInVerifiedArea ? "yes" : "unconfirmed", lead.summary ?? "", t, t],
@@ -191,12 +223,12 @@ export function forBusiness(db, businessId) {
       // Text is stored well-formed (a lone UTF-16 half would be silently rewritten by the database and fail the read-back).
       patch = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, typeof v === "string" ? v.toWellFormed() : v]));
       // Defence in depth: the engine validates first, but this repository never trusts its caller's types or sizes.
-      const CAPS = { name: 100, phone: 20, email: 254, zip: 10, issueText: 2000, summary: 2000 };
+      const CAPS = { name: 100, phone: 20, email: 254, zip: 10, address: 200, unit: 30, issueText: 2000, summary: 2000 };
       for (const [k, max] of Object.entries(CAPS)) {
         const v = patch[k];
         if (v !== undefined && v !== null && (typeof v !== "string" || v.length > max)) throw new DbError("invalid_data", `invalid ${k}`);
       }
-      for (const k of ["name", "phone", "email", "zip"]) if (typeof patch[k] === "string" && /[\u0000-\u001f\u007f]/.test(patch[k])) throw new DbError("invalid_data", `invalid ${k}`);
+      for (const k of ["name", "phone", "email", "zip", "address", "unit"]) if (typeof patch[k] === "string" && /[\u0000-\u001f\u007f]/.test(patch[k])) throw new DbError("invalid_data", `invalid ${k}`);
       if (typeof patch.email === "string" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patch.email)) throw new DbError("invalid_data", "invalid email");
       if (patch.urgency !== undefined && patch.urgency !== null && !["now", "can_wait"].includes(patch.urgency)) throw new DbError("invalid_data", "invalid urgency");
       if (patch.emergencyCategories !== undefined && (!Array.isArray(patch.emergencyCategories) || patch.emergencyCategories.length > 20 || patch.emergencyCategories.some((c) => typeof c !== "string" || !/^[a-z][a-z0-9_]{0,59}$/.test(c)))) throw new DbError("invalid_data", "invalid emergencyCategories");
@@ -211,9 +243,9 @@ export function forBusiness(db, businessId) {
           const setCol = (col, val) => {
             if (val === cur[col]) return;
             sets.push(`${col} = ?`); params.push(val); changed.push(col); expect[col] = val;
-            if (["name", "phone", "email", "zip"].includes(col) && cur[col] != null) previous[col] = cur[col]; // an overwritten customer detail is never lost silently
+            if (["name", "phone", "email", "zip", "address", "unit"].includes(col) && cur[col] != null) previous[col] = cur[col]; // an overwritten customer detail is never lost silently
           };
-          for (const col of ["name", "phone", "email", "zip", "urgency"]) if (patch[col] !== undefined) setCol(col, patch[col]);
+          for (const col of ["name", "phone", "email", "zip", "address", "unit", "urgency"]) if (patch[col] !== undefined) setCol(col, patch[col]);
           if (typeof patch.issueText === "string" && patch.issueText.trim()) setCol("issue_text", patch.issueText);
           if (typeof patch.summary === "string") setCol("summary", patch.summary);
           if ("zipInVerifiedArea" in patch) setCol("zip_in_verified_area", patch.zipInVerifiedArea ? "yes" : "unconfirmed");
@@ -287,5 +319,5 @@ export function forBusiness(db, businessId) {
     return r ?? null;
   });
 
-  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), notifications: notificationsRepo(db, B, leads), members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
+  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), receipts: Object.freeze(receipts), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), notifications: notificationsRepo(db, B, leads), members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
 }

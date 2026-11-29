@@ -102,7 +102,7 @@ export function detectEmergency(message, opts = {}) {
   return best ?? detectWindow(text.slice(0, MAX_INPUT_CHARS), opts);
 }
 
-function detectWindow(message, { pack, procedureOverrides = {} } = {}) {
+function detectWindow(message, { pack, procedureOverrides = {}, preferLanguage } = {}) {
   if (!pack) throw new TypeError("detectEmergency requires an industry pack");
 
   const none = { emergency: false, severity: null, language: null, categories: [], matches: [], procedures: [], reply: "" };
@@ -141,7 +141,8 @@ function detectWindow(message, { pack, procedureOverrides = {} } = {}) {
   if (categories.length > 1) categories = categories.filter((c) => c !== "unspecified_emergency");
 
   // Reply language: the language of the highest-priority category's first match.
-  const lang = matches.find((m) => m.category === categories[0])?.lang ?? DEFAULT_LANGUAGE;
+  // preferLanguage: the language of the whole conversation (so a Spanish chat gets Spanish steps even if one matched word was English).
+  const lang = (preferLanguage && LANGUAGES[preferLanguage] ? preferLanguage : null) ?? matches.find((m) => m.category === categories[0])?.lang ?? DEFAULT_LANGUAGE;
 
   const procedures = categories.map((category) =>
     procedureFor(pack, category, lang, procedureOverrides[category])

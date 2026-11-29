@@ -16,6 +16,7 @@ import { forBusiness } from "./db/tenant.js";
 import { dispatchDue } from "./notify/dispatcher.js";
 import { plumbingPack } from "./packs/plumbing.js";
 import { detectEmergency, composeSafetyReply } from "./safety/detector.js";
+import { nextLanguage } from "./engine/lang.js";
 import { normalizeMessage, MAX_MESSAGE_CHARS } from "./validation/normalize.js";
 import { createAuthService } from "./auth/service.js";
 import { createDashboardApi } from "./dashboard/api.js";
@@ -25,6 +26,9 @@ import { WIDGET_JS, WIDGET_VERSION } from "./widget/widget.bundle.js";
 const MAX_BODY_BYTES = 8 * 1024;
 const MODE = "development"; // honest label: mock AI only; shown by the widget
 const PACKS = { plumbing: plumbingPack };
+
+const CLIENT_MESSAGE_ID = /^[A-Za-z0-9_-]{16,64}$/;
+const RECEIPT_TTL_MS = 24 * 3600 * 1000;
 
 export function createApp({ db, router = null, store, salt, clientLimit = { limit: 30, windowMs: 60_000 }, businessLimit = { limit: 600, windowMs: 60_000 }, widgetConfigLimit = { limit: 60, windowMs: 60_000 }, now = Date.now, showMockReplies = false, extraKnownOrigins = [], channels = null, accounts = null }) {
   if (typeof salt !== "string" || salt.length < 8) throw new Error("createApp needs a salt of at least 8 characters");
@@ -77,6 +81,13 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
     unavailable: "The system is having trouble right now, so this message was not saved and nothing was sent to the business.",
   };
 
+  const NOT_SAVED_ES = {
+    rate: "Está enviando mensajes demasiado rápido, así que este mensaje no se guardó y no se envió nada al negocio.",
+    busy: "Este chat está muy ocupado en este momento, así que este mensaje no se guardó y no se envió nada al negocio.",
+    toolong: "Ese mensaje era demasiado largo, así que no se guardó y no se envió nada al negocio. Por favor envíe un mensaje más corto.",
+    unavailable: "El sistema tiene problemas en este momento, así que este mensaje no se guardó y no se envió nada al negocio.",
+  };
+
   async function safetyOnlyReply(request, reason = "rate") {
     try {
       const declared = Number(request.headers.get("Content-Length") || 0);
@@ -88,11 +99,12 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
       // an over-long message (long voice dictation, a pasted description) can still describe a danger: look at all of it
       const text = norm.ok ? norm.value : (norm.reason ?? norm.error) === "too_long" ? body.message.slice(0, MAX_BODY_BYTES) : null;
       if (text == null) return null;
-      const safety = detectEmergency(text, { pack: plumbingPack });
+      const lang = nextLanguage(null, text);
+      const safety = detectEmergency(text, { pack: plumbingPack, preferLanguage: lang });
       if (!safety.emergency) return null;
       return {
-        reply: `${composeSafetyReply(safety, { leadSystemConnected: false })}\n\n${NOT_SAVED[reason] ?? NOT_SAVED.unavailable}`,
-        conversationId: null, urgent: true, leadStatus: "not_saved", persisted: false, rateLimited: reason === "rate", notSavedReason: reason,
+        reply: `${composeSafetyReply(safety, { leadSystemConnected: false })}\n\n${(lang === "es" ? NOT_SAVED_ES : NOT_SAVED)[reason] ?? (lang === "es" ? NOT_SAVED_ES : NOT_SAVED).unavailable}`,
+        lang, conversationId: null, urgent: true, leadStatus: "not_saved", persisted: false, rateLimited: reason === "rate", notSavedReason: reason,
         degraded: { database: false, ai: false }, mode: "development",
       };
     } catch { return null; }
@@ -114,6 +126,8 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
       for (const id of await platform.activeBusinessIds()) {
         try { out.reconciled += (await forBusiness(db, id).notifications.reconcileMissing({ now: new Date(now()).toISOString() })).enqueued; }
         catch { if (!out.errors.includes("reconcile_failed")) out.errors.push("reconcile_failed"); }
+        try { await forBusiness(db, id).receipts.purge(new Date(now() - RECEIPT_TTL_MS).toISOString()); }
+        catch { if (!out.errors.includes("receipt_purge_failed")) out.errors.push("receipt_purge_failed"); }
       }
     } catch { out.errors.push("database_unavailable"); }
     out.dispatch = channels ? await dispatchDue({ db, channels, now: () => new Date(now()).toISOString() }) : null;
@@ -157,7 +171,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           try { business = await platform.businessBySiteKey(url.searchParams.get("siteKey")); } catch { return json({ error: "Service temporarily unavailable", retryable: true }, 503, cors); }
           if (!business || business.status !== "active" || !asked || !business.origins.includes(asked)) return json({ error: "Not available" }, 404, cors);
           const name = String(business.name).slice(0, 120);
-          return json({ name, welcome: `Hi, this is the ${name} website assistant. What can I help you with?`, mode: MODE, maxMessageChars: MAX_MESSAGE_CHARS, apiVersion: 1 }, 200, asked, { "Cache-Control": "private, max-age=60" });
+          return json({ name, welcome: `Hi, this is the ${name} website assistant. What can I help you with?`, welcomeEs: `Hola, soy el asistente del sitio web de ${name}. ¿En qué puedo ayudarle?`, mode: MODE, maxMessageChars: MAX_MESSAGE_CHARS, apiVersion: 1 }, 200, asked, { "Cache-Control": "private, max-age=60" });
         }
 
         if (dashboard) {
@@ -205,24 +219,47 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           if (business.status !== "active") return json({ error: "This chat is not available" }, 403, cors);
           if (!origin || !business.origins.includes(origin)) return json({ error: "Origin not allowed" }, 403, "");
 
+          // Stage 7C (KI-65): optional idempotency id. Malformed ids are refused (an emergency in the message still gets safety text).
+          const cmid = body.clientMessageId;
+          if (cmid !== undefined && (typeof cmid !== "string" || !CLIENT_MESSAGE_ID.test(cmid))) {
+            return (await safetyFallback("badid", origin)) ?? json({ error: "Invalid message id", code: "bad_client_message_id" }, 400, origin);
+          }
+
           const bl = await businessLimiter.check(await hashKey(salt, "business", business.id));
           if (!bl.allowed) return (await safetyFallback("busy", origin)) ?? json({ error: "This chat is busy. Please try again shortly.", retryAfterSec: bl.retryAfterSec }, 429, origin, { "Retry-After": String(bl.retryAfterSec) });
 
+          const convIn = typeof body.conversationId === "string" ? body.conversationId.slice(0, 80) : null;
+          const receipts = cmid !== undefined ? forBusiness(db, business.id).receipts : null;
+          if (receipts) {
+            const hash = await hashKey(salt, "msgreq", `${business.id}\u0000${convIn ?? ""}\u0000${typeof body.message === "string" ? body.message : ""}`);
+            const claim = await receipts.claim({ id: cmid, hash });
+            if (claim.state === "replay" && claim.response) return json({ ...claim.response, replayed: true }, 200, origin);
+            if (claim.state === "conflict") return (await safetyFallback("conflict", origin)) ?? json({ error: "This message id was already used for a different message.", code: "client_message_id_reused" }, 409, origin);
+            if (claim.state === "inProgress" || claim.state === "replay") return (await safetyFallback("inprogress", origin)) ?? json({ error: "This message is still being processed. Please retry in a moment.", inProgress: true, retryAfterSec: 1 }, 409, origin, { "Retry-After": "1" });
+          }
+          let answered = false;
+          try {
           const kb = await loadKnowledge(business.id);
           const result = await handleMessage(
             { db, businessId: business.id, kb, router, pack: PACKS[business.industry] ?? plumbingPack, showMockReplies },
-            { message: body.message, conversationId: typeof body.conversationId === "string" ? body.conversationId.slice(0, 80) : null }
+            { message: body.message, conversationId: convIn }
           );
           if (result.notificationsQueued) kick(ctx);
           if (!result.ok) {
             if (result.error === "message_too_long" || result.error === "too_long") { const e = await safetyOnlyReply(bodyCopy, "toolong"); if (e) return json(e, 200, origin); }
             return json({ error: "Message must be 1–1200 characters", code: result.error }, 400, origin);
           }
-          return json({
-            reply: result.reply, conversationId: result.conversationId, urgent: result.urgent,
+          const payload = {
+            lang: result.lang, reply: result.reply, conversationId: result.conversationId, urgent: result.urgent,
             leadStatus: result.leadStatus, persisted: result.persisted, degraded: { database: result.degraded.database, ai: result.degraded.ai },
             mode: "development", notice: "Development build: mock AI only, not production-ready.",
-          }, 200, origin);
+          };
+          if (receipts) { await receipts.complete(cmid, payload).catch(() => {}); answered = true; }
+          return json(payload, 200, origin);
+          } finally {
+            // Anything that ended without a stored answer gives the claim back, so the customer's retry can run.
+            if (receipts && !answered) await receipts.release(cmid).catch(() => {});
+          }
           } catch (e) {
             // Anything unexpected (limiter store, database, engine): a person describing an emergency still gets the safety guidance.
             // No private data is in that reply, so when the origin cannot be verified (the database may be the thing that failed) it is readable from any site.

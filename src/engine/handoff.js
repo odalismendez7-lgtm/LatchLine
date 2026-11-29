@@ -11,6 +11,9 @@ const PATTERNS = [
   /\b(?:human|person|agent|representative)\s+(?:please|now)\b/i,
   /\bhablar\s+con\s+(?:una\s+|un\s+|el\s+|la\s+)?(?:persona|humano|alguien|representante|agente|dueno|dueño|gerente)\b/i,
   /\bpersona\s+real\b/i,
+  /\b(?:quiero|necesito|prefiero|quisiera)\s+(?:hablar\s+con\s+)?(?:una\s+|un\s+)?(?:persona|humano|humana|representante|agente)\b/iu,
+  /\b(?:p[aá]seme|comun[ií]queme|p[aá]senme)\s+con\s+(?:una\s+|un\s+|alguien|el\s+|la\s+)?(?:persona|humano|alguien|representante|agente|due[ñn]o|gerente)?/iu,
+  /\bque\s+me\s+llame\s+(?:una\s+persona|alguien)\b/iu,
 ];
 
 const NOT_REQUEST = [/\b(?:am\s+i\s+(?:talking|speaking|chatting|typing)\s+(?:to|with)|is\s+(?:this|that|it))\s+(?:a\s+|an\s+)?(?:real\s+|live\s+|actual\s+)?(?:person|human|bot|robot)\s*\??\s*$/i, /\bnot\s+(?:a\s+)?(?:real\s+)?(?:person|human)\b/i, /\b(?:are|r)\s+you\s+(?:a\s+)?(?:real\s+)?(?:person|human|bot)\b/i, /\bdon'?t\s+(?:want|need)\s+(?:to\s+)?(?:talk|speak)\b/i];

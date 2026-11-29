@@ -15,11 +15,11 @@ const MAX = 600; // signals only need the start of a message (the engine caps me
 
 const clean = (raw) => String(raw ?? "").slice(0, MAX).normalize("NFC").replace(/[‘’ʼ]/g, "'").replace(/\s+/g, " ").trim();
 
-const GREETING = /^(?:hi+|hello+|hey+|hiya|howdy|yo|good (?:morning|afternoon|evening)|hola|buenas(?: (?:tardes|dias|días|noches))?)(?: (?:there|team|guys|everyone|all|friend))?[!.,? ]*$/i;
-const THANKS = /^(?:(?:ok(?:ay)?|great|perfect|cool)[, ]+)?(?:thanks|thank you|thank u|thx|ty|cheers|gracias|much appreciated|i appreciate it|appreciate it)(?:[, ]+(?:so much|a lot|very much|again|anyway|though))?(?:[, ]+(?:bye|goodbye))?[!. ]*$/i;
-const ACK = /^(?:ok(?:ay)?|k+|alright|all right|sure|fine|got it|i see|understood|cool|great|good|yep|yeah|yes|yup|uh huh|mhm|no|nope|nah|hmm+|um+|uh+|idk|i don'?t know|dunno|maybe|lol|haha|bye|goodbye|y|n)[.!, ]*$/i;
-const YES = /^(?:yes|yeah|yep|yup|yea|sure|ok(?:ay)?|please|please do|yes please|y|i do|sounds good|that would be (?:great|good|fine)|go ahead|do it)[.!, ]*$/i;
-const NO = /^(?:no|nope|nah|n|no thanks|no thank you|not now|not really|i don'?t|don'?t)[.!, ]*$/i;
+const GREETING = /^(?:hi+|hello+|hey+|hiya|howdy|yo|good (?:morning|afternoon|evening)|hola+|buen d[ií]a|buenos d[ií]as|qu[eé] tal|saludos|buenas(?: (?:tardes|dias|días|noches))?)(?: (?:there|team|guys|everyone|all|friend))?[!.,? ]*$/i;
+const THANKS = /^(?:(?:ok(?:ay)?|great|perfect|cool)[, ]+)?(?:thanks|thank you|thank u|thx|ty|cheers|(?:muchas |mil |muchisimas |muchísimas )?gracias|much appreciated|i appreciate it|appreciate it)(?:[, ]+(?:so much|a lot|very much|again|anyway|though))?(?:[, ]+(?:bye|goodbye))?[!. ]*$/i;
+const ACK = /^(?:ok(?:ay)?|k+|alright|all right|sure|fine|got it|i see|understood|cool|great|good|yep|yeah|yes|yup|uh huh|mhm|no|nope|nah|hmm+|um+|uh+|idk|i don'?t know|dunno|maybe|lol|haha|bye|goodbye|y|n|s[ií]|claro|dale|vale|listo|aj[aá]|entendido|de acuerdo|est[aá] bien|bueno|enterado)[.!, ]*$/i;
+const YES = /^(?:yes|yeah|yep|yup|yea|sure|ok(?:ay)?|please|please do|yes please|y|i do|sounds good|that would be (?:great|good|fine)|go ahead|do it|s[ií]|s[ií] por favor|claro|claro que s[ií]|por favor|dale|de acuerdo|est[aá] bien|adelante|bueno|vale)[.!, ]*$/i;
+const NO = /^(?:no|nope|nah|n|no thanks|no thank you|not now|not really|i don'?t|don'?t|no gracias|ahorita no|ahora no|todav[ií]a no|no quiero|nel|mejor no)[.!, ]*$/i;
 
 const FRUSTRATION_STRONG = [
   /\b(?:you(?: people| guys| all)?(?:'re| are)|this (?:is|chat is|bot is|thing is)|that(?:'s| is)) (?:so |really |completely |totally |just )?(?:useless|stupid|dumb|worthless|pointless|ridiculous|a joke|garbage|terrible|awful|horrible|trash)\b/,
@@ -27,6 +27,9 @@ const FRUSTRATION_STRONG = [
   /\byou(?:'re| are) not (?:listening|helping|understanding|helpful|getting it)\b|\b(?:are|were) you (?:even |actually )?listening\b|\bnot listening to me\b/,
   /\bwaste of (?:my )?time\b|\bthis is (?:a )?(?:joke|ridiculous|unacceptable|insane|absurd)\b|\bi give up\b|\bgive up\b|\bforget it\b|\bscrew (?:this|you)\b|\bfed up\b|\bsick of (?:this|you|it|talking)\b|\bworst (?:chat|bot|service|experience|company)\b|\bunacceptable\b/,
   /\b(?:fuck(?:ing)? (?:you|this|bot|chat)|wtf|stfu|bullshit|piss(?:ed)? off)\b/,
+  // Spanish
+  /\b(?:eres|son|esto es|este chat es|este bot es|esto est[aá]) (?:muy |tan |s[uú]per |completamente )?(?:in[uú]til(?:es)?|est[uú]pid[oa]s?|tont[oa]s?|basura|un desastre|p[eé]sim[oa]|horrible|una burla|un chiste|terrible)(?![\p{L}])/u,
+  /\b(?:no sirves?|no sirven|p[eé]rdida de tiempo|no me escuch(?:as|an)|no me entiend(?:es|en)|ya me cans[eé]|estoy harto|estoy harta|me desespera|inaceptable|ya basta|qu[eé] asco|carajo|mierda)(?![\p{L}])/u,
 ];
 const FRUSTRATION_MILD = [
   /\b(?:i|i've|i have|we|we've)(?: already| just)? (?:told|said|gave|sent|typed|wrote|provided|answered) (?:you|that|this|it|them)?\b/,
@@ -35,6 +38,9 @@ const FRUSTRATION_MILD = [
   /\b(?:annoying|annoyed|frustrat\w*|irritat\w*|ugh+|seriously|come on|ridiculous|unbelievable|exhausting)\b/,
   /\b(?:damn|dammit|goddamn|crap|shit|ffs|jeez)\b/,
   /[!?]{3,}/,
+  /\bya (?:te|le|les) (?:dije|di|mand[eé]|envi[eé]|escrib[ií])(?![\p{L}])/u,
+  /\bpor qu[eé] (?:me )?(?:pregunta|preguntas|siguen? preguntando|sigues preguntando) (?:lo mismo|eso|otra vez)(?![\p{L}])|\bsiempre (?:lo )?mismo\b/u,
+  /\b(?:no me ayudas?|no me ayudan|no ayuda|no es lo que (?:dije|pregunt[eé])|no entiendes|no entienden|qu[eé] fastidio|qu[eé] molesto|ay no)(?![\p{L}])/u,
 ];
 
 const CONFUSION = [
@@ -42,6 +48,11 @@ const CONFUSION = [
   /\b(?:can|could|would) you (?:explain|clarify|rephrase|say that (?:again|differently))\b|\bwhat(?:'s| is) (?:that|this|it|the \w+|my \w+) for\b|\bwhat for\b|\bhuh\b/,
   /\bwhy (?:do|would|did) you (?:need|want|ask)\b|\bwhy (?:is|are) (?:that|this|it) (?:needed|necessary|required)\b|\bwhy (?:do )?you need (?:that|this|it|my)\b/,
 ];
+const CONFUSION_ES = [
+  /\b(?:no entiendo|no comprendo|qu[eé] quiere[s]? decir|no s[eé] qu[eé] (?:me )?(?:dice|dices|pregunta|preguntas)|estoy confundid[oa]|me perd[ií])(?![\p{L}])/u,
+  /\b(?:puedes|puede|podr[ií]as|podr[ií]a) (?:explicar|aclarar|repetir)(?![\p{L}])/u,
+];
+const WHY_ASKED_ES = /\bpor qu[eé] (?:necesit(?:as|a)|quier(?:es|e)|pid(?:es|e)|me (?:pregunta|preguntas))\b|\bpara qu[eé] (?:lo |la )?(?:necesit(?:as|a)|quier(?:es|e)|sirve)\b|^[¿]?para qu[eé][?]*$/u;
 const WHY_ASKED = /\bwhy (?:do|would|did) you (?:need|want|ask)\b|\bwhy (?:is|are) (?:that|this|it) (?:needed|necessary|required)\b|\bwhat(?:'s| is) (?:that|this|it|the \w+|my \w+) for\b|\bwhat for\b/;
 
 const STATUS = [
@@ -52,6 +63,27 @@ const STATUS = [
   /\b(?:status|update)\b[^?.!]{0,30}\b(?:request|lead|inquiry|call|order|ticket|appointment|visit|message)\b|\bany (?:update|news)\b|\bhas (?:anyone|somebody) (?:called|responded|replied)\b/,
 ];
 const DISPATCH = /\b(?:send|dispatch|get|need|want)\s+(?:a |an |the |some )?(?:plumber|tech\w*|someone|somebody|crew|team|help)\s*(?:out|over|here|now|asap|today|right now|immediately|to (?:my|the) (?:house|home|place|address))\b|\bsend (?:a |someone |somebody )?(?:out|over)\b|\bcome out (?:now|today|tonight|right now|asap)\b/;
+const STATUS_ES = [
+  /\bcu[aá]ndo (?:llega|llegan|viene|vienen|vendr[aá]n?|me (?:llaman|llama|contestan|responden|van a llamar)|van a (?:llegar|venir|llamar))/u,
+  /\ba qu[eé] hora (?:llega|llegan|viene|vienen|vendr[aá]n?)/u,
+  /\bya (?:viene|vienen|sali[oó]|va en camino|van en camino|est[aá] en camino)\b/u,
+  /\bcu[aá]nto (?:tardan?|demoran?|tarda)\b/u,
+  /\b(?:ya )?(?:me )?(?:llamaron|respondieron|contestaron)\b|\balguien (?:viene|va a venir|me va a llamar)\b/u,
+];
+const DISPATCH_ES = /\b(?:manden?|mande|env[ií]en?|env[ií]e|necesito|quiero|que venga(?:n)?|vengan|venga)\s+(?:a\s+)?(?:un |una |alg[uú]n |el )?(?:plomero|t[eé]cnico|alguien|persona|ayuda)\s+(?:ya|ahora|hoy|ahorita|urgente|ahora mismo|inmediatamente|aqu[ií]|a (?:mi|la) (?:casa|propiedad|direcci[oó]n))(?![\p{L}])/u;
+const BOOKING_ES = /\b(?:agendar|agenden|agende|programar|programen|reservar|apartar)\b[^.?!]{0,25}\b(?:cita|visita|servicio|hora)\b|\bquiero (?:una )?cita\b|\bpuedo (?:agendar|programar)\b/u;
+const CHANGE_ES = /\b(?:cancelar|reprogramar|cambiar|confirmar|mover)\s+(?:mi|la|nuestra)\s+(?:cita|visita|reservaci[oó]n|solicitud|servicio)(?![\p{L}])/u;
+const IDENTITY_ES = /\b(?:eres|es usted|son|hablo con|estoy hablando con) (?:una? )?(?:persona|humano|humana|robot|bot|ia|m[aá]quina|computadora|real)(?![\p{L}])|\bhay alguien (?:ah[ií]|real)(?![\p{L}])|\beres (?:de verdad|real)(?![\p{L}])/u;
+const RESET_ES = /\b(?:empezar de nuevo|volver a empezar|desde el principio|empecemos de nuevo|borrar todo|reiniciar)\b/u;
+const ABANDON_ES = [/\b(?:olv[ií]dalo|olvidalo|olv[ií]delo|no importa|d[eé]jalo|ya no (?:necesito|quiero)|cancelar (?:todo|esto|eso)|d[eé]jame en paz|no quiero ayuda)(?![\p{L}])/u, /^(?:adi[oó]s|chao|hasta luego)[.! ]*$/u, /^(?:eso es todo|nada m[aá]s|ya termin[eé]|ya llamar[eé])/u];
+const CORRECTION_ES = /\b(?:en realidad|quise decir|correcci[oó]n|me equivoqu[eé]|me confund[ií]|est[aá] mal|perd[oó]n,? (?:es|era|quise)|(?:cambiar|corregir|actualizar) (?:mi|el) (?:tel[eé]fono|n[uú]mero|nombre|c[oó]digo|correo|direcci[oó]n)|no es (?:mi|el) (?:tel[eé]fono|n[uú]mero|nombre|c[oó]digo|correo|direcci[oó]n))(?![\p{L}])/u;
+const WRONG_VALUE_ES = /\b(?:tel[eé]fono|n[uú]mero|c[oó]digo|correo|nombre) (?:equivocado|incorrecto|mal)(?![\p{L}])|\bese no es (?:mi|el) (?:tel[eé]fono|n[uú]mero|nombre|c[oó]digo|correo)(?![\p{L}])/u;
+const SKIP_ES = /\b(?:omitir|omite|prefiero no|no quiero (?:dar|decir|compartir|proporcionar|darlo|dec[ií]rselo)|no gracias|no me siento c[oó]modo|no voy a (?:dar|decir)|no se lo voy a dar|no es asunto|mejor no|no lo (?:voy a )?(?:doy|digo|dir[eé])|no comparto|paso)(?![\p{L}])/u;
+const DONT_KNOW_ES = /\b(?:no s[eé]|no sabr[ií]a|ni idea|no estoy segur[oa]|no tengo idea|no lo s[eé])(?![\p{L}])|^(?:no se|quiz[aá]s?|tal vez)[.!, ]*$/u;
+const SUMMARY_ES = /\bqu[eé] (?:tienes|tiene|has|ha|han) (?:anotado|registrado|guardado|apuntado)\b|\bqu[eé] (?:te|le) (?:dije|di)\b|\bl[eé]eme (?:lo|todo)\b|\bresumen\b|\bqu[eé] datos (?:tienes|tiene)\b/u;
+const WH_START_ES = /^[¿]?(?:qu[eé]|c[oó]mo|cu[aá]ndo|d[oó]nde|por qu[eé]|cu[aá]l(?:es)?|cu[aá]nto|cu[aá]ntos?|qui[eé]n|pueden?|podr[ií]an?|hay|tienen?|atienden?|trabajan?|hacen|cobran|hace)\b/u;
+const ALREADY_TOLD_ES = /\bya (?:te|le|les) (?:dije|di|mand[eé]|envi[eé])\b|\bya lo (?:dije|di|mand[eé])\b/u;
+const FALSE_ALARM_ES = /\b(?:falsa alarma|ya (?:par[oó]|se arregl[oó])|todo (?:est[aá] )?bien ahora)(?![\p{L}])/u;
 const BOOKING = /\b(?:book|schedule|set up|make|reserve|get)\s+(?:me\s+)?(?:an?\s+)?(?:appointment|visit|time|slot|booking)\b|\bcan i (?:book|schedule)\b|\bbook (?:me|us|a)\b/;
 const CHANGE = /\b(?:cancel|reschedule|change|confirm|move|verify)\s+(?:my|the|our)\s+(?:appointment|visit|booking|request|service|reservation)\b/;
 
@@ -108,10 +140,10 @@ export function analyze(raw) {
   if (isAllCapsShout(t)) mild += 1;
   const frustration = strong > 0 ? 2 : mild >= 2 ? 2 : mild === 1 ? 1 : 0; // 0 none, 1 mild, 2 strong
 
-  const status = STATUS.some((r) => r.test(lower));
-  const dispatch = DISPATCH.test(lower);
-  const booking = BOOKING.test(lower);
-  const change = CHANGE.test(lower);
+  const status = STATUS.some((r) => r.test(lower)) || STATUS_ES.some((r) => r.test(lower));
+  const dispatch = DISPATCH.test(lower) || DISPATCH_ES.test(lower);
+  const booking = BOOKING.test(lower) || BOOKING_ES.test(lower);
+  const change = CHANGE.test(lower) || CHANGE_ES.test(lower);
 
   return {
     wordCount: words.length,
@@ -122,21 +154,21 @@ export function analyze(raw) {
     no: NO.test(lower),
     frustration,
     angry: strong > 0,
-    alreadyTold: /\b(?:i|we)(?: already| just)? (?:told|said|gave|sent|provided) (?:you|that|this|it)\b|\balready (?:told|gave|said|sent|provided)\b/.test(lower),
-    confusion: CONFUSION.some((r) => r.test(lower)) || /^(?:\?+|what\??|wut\??|eh\??)$/.test(lower),
-    whyAsked: WHY_ASKED.test(lower),
+    alreadyTold: /\b(?:i|we)(?: already| just)? (?:told|said|gave|sent|provided) (?:you|that|this|it)\b|\balready (?:told|gave|said|sent|provided)\b/.test(lower) || ALREADY_TOLD_ES.test(lower),
+    confusion: CONFUSION.some((r) => r.test(lower)) || CONFUSION_ES.some((r) => r.test(lower)) || /^(?:\?+|what\??|wut\??|eh\??|[¿]?c[oó]mo[?]*|[¿]?perd[oó]n[?]*|[¿]?qu[eé][?]*)$/u.test(lower),
+    whyAsked: WHY_ASKED.test(lower) || WHY_ASKED_ES.test(lower),
     status, dispatch, booking, change,
     actionAsk: status || dispatch || booking || change, // asks for something this assistant cannot do or see
-    identity: IDENTITY.some((r) => r.test(lower)),
-    reset: RESET.test(lower),
-    abandon: ABANDON.some((r) => r.test(lower)) || (ABANDON_SHORT.test(lower) && words.length <= 7),
-    falseAlarm: FALSE_ALARM.test(lower) && !/\b(?:still|but|however|though|yet|keeps?|won'?t stop|not stopp\w+)\b/.test(lower),
-    correction: CORRECTION.test(lower),
-    wrongValue: WRONG_VALUE.test(lower),
-    skip: SKIP.test(lower),
-    dontKnow: DONT_KNOW.test(lower) || /^(?:idk|dunno|maybe)[.!, ]*$/.test(lower),
-    summaryAsk: SUMMARY.test(lower),
-    question: /\?\s*$/.test(t) || (WH_START.test(lower) && words.length >= 3),
+    identity: IDENTITY.some((r) => r.test(lower)) || IDENTITY_ES.test(lower),
+    reset: RESET.test(lower) || RESET_ES.test(lower),
+    abandon: ABANDON.some((r) => r.test(lower)) || ABANDON_ES.some((r) => r.test(lower)) || (ABANDON_SHORT.test(lower) && words.length <= 7),
+    falseAlarm: (FALSE_ALARM.test(lower) || FALSE_ALARM_ES.test(lower)) && !/\b(?:todav[ií]a|sigue|pero|a[uú]n)\b/u.test(lower) && !/\b(?:still|but|however|though|yet|keeps?|won'?t stop|not stopp\w+)\b/.test(lower),
+    correction: CORRECTION.test(lower) || CORRECTION_ES.test(lower),
+    wrongValue: WRONG_VALUE.test(lower) || WRONG_VALUE_ES.test(lower),
+    skip: SKIP.test(lower) || SKIP_ES.test(lower),
+    dontKnow: DONT_KNOW.test(lower) || DONT_KNOW_ES.test(lower) || /^(?:idk|dunno|maybe)[.!, ]*$/.test(lower),
+    summaryAsk: SUMMARY.test(lower) || SUMMARY_ES.test(lower),
+    question: /[?？]\s*$/.test(t) || /^¿/.test(t) || ((WH_START.test(lower) || WH_START_ES.test(lower)) && words.length >= 3),
     noise: isNoise(t),
     smalltalkOnly: GREETING.test(lower) || THANKS.test(lower) || ACK.test(lower),
   };

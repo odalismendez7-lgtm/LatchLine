@@ -8,6 +8,35 @@
 //   - never promise a time, a price, an arrival or a callback;
 //   - never claim to be a person.
 
+export const TEXT = {
+  recorded: "Thank you. Your request has been recorded for the business team to review. I can't promise when they will respond.",
+  recordedEmergency: "Your details have been recorded for the business team to review. I can't dispatch anyone or promise a response time, so please keep following the safety steps above.",
+  notSaved: "I wasn't able to save your details just now, so the business has NOT received them.",
+  noDb: "I can't save your details right now, so I can't pass anything to the business from this chat.",
+  limited: "This chat has reached its length limit. I can't take more messages here.",
+  handoffNeedDetails: "I can't connect you to a person live from this chat. I can record a request for a person at the business to review once I have your details.",
+  handoffRecorded: "Your request to speak with a person has been recorded for the business team. I can't promise when they will respond.",
+  handoffNotSaved: "I wasn't able to record your request for a person just now, so the business has NOT received it.",
+  generic: "I can help organize your plumbing inquiry for the business team. I can't schedule visits or give prices myself.",
+  aiDown: "I can't look that up right now.",
+  handoffIncluded: "Your request to speak with a person is included, but I can't promise when anyone will respond.",
+  alreadyRecordedAsk: "Your request is already recorded. Is there anything else I can help with?",
+  alreadyRecordedNoChange: "Your request is already recorded. I can't change it from here; please contact the business directly to add details.",
+  idle: ["I'm here. Tell me the plumbing problem, or ask me about the business.", "Whenever you're ready, tell me what's going on with your plumbing or ask a question about the business."],
+  tryLater: "Please try again in a few minutes.",
+  noDbWithRetry: "I can't save your details right now, so I can't pass anything to the business from this chat. Please try again in a few minutes.",
+  nothingYet: "I don't have any details from you yet, and nothing has been recorded.",
+  callBusiness: (phone) => `Please call the business directly at ${phone}, or try again in a few minutes.`,
+  justRepeat: (t) => `Just to repeat: ${t}`,
+  sure: (t) => `Sure. ${t}`,
+  unitWord: "unit",
+  summary: {
+    problem: (v) => `the problem: "${v}"`, name: (v) => `name: ${v}`, phone: (v) => `phone: ${v}`, email: (v) => `email: ${v}`,
+    address: (v, u) => `address: ${v}${u ? `, unit ${u}` : ""}`, zip: (v) => `ZIP: ${v}`, urgency: (now) => `urgency: ${now ? "happening now" : "can wait"}`,
+    recorded: (items) => `Your request is recorded with: ${items}.`, partial: (items) => `So far I have ${items}. Nothing is recorded until I have what I need.`,
+  },
+};
+
 /** Picks the next variant for `key` and counts the use in `state.used` (small, bounded object). */
 export function pick(state, key, variants) {
   state.used = state.used && typeof state.used === "object" ? state.used : {};
@@ -24,6 +53,7 @@ export const PROMPTS = {
   name: ["What is your first and last name?", "Who should the team ask for? A first and last name is enough."],
   phone: ["What is the best phone number to reach you?", "What phone number can the team reach you at?"],
   zip: ["What is the ZIP code of the property?", "And the ZIP code of the property?"],
+  address: ["If you like, what is the street address (and apartment or unit, if any) where the work is needed? You can skip this.", "Would you like to add the street address and any apartment or unit number? It is optional."],
   urgency: ["Is this happening right now, or can it wait?", "Is it urgent right now, or can it wait?"],
 };
 
@@ -65,6 +95,10 @@ export const SAY = {
   thanksDone: ["You're welcome. Is there anything else I can help with?", "Glad to help. If something else comes up, just ask."],
   ack: ["Got it.", "Thanks."],
   ackName: (n) => [`Thanks, ${n}.`, `Got it, ${n}.`],
+  gotAddress: (a) => `Thanks, I have the address as ${a}.`,
+  addressUpdated: (a) => `Thanks, I've changed the address to ${a}.`,
+  addressUpdatedAfterSave: (a) => `Thanks, the address on your request is now ${a}. I can't say when anyone will respond.`,
+  addressNotUpdated: "I couldn't update the address on your request. Please give it to the business directly.",
   skipped: ["No problem, we can leave that out.", "That's fine, I'll leave that out."],
   dontKnowOptional: ["That's okay, we can leave that out.", "No worries, I'll skip it."],
   mildFrustration: ["Sorry about that. I'll keep this short.", "I'm sorry, I'll keep this quick."],
@@ -100,6 +134,7 @@ export const SAY = {
   offerPerson: "I can record a request for a person at the business to follow up on it. Would you like that? Reply yes or no.",
   offerDeclined: "Okay, I won't.",
   loopBreak: "I don't want to keep repeating myself.",
+  followUpFromRecorded: "A person at the business can follow up from your recorded request.",
   stuckContact: "I'm having trouble getting a phone number or email I can use, so I can't record a request from this chat.",
   stuckIssue: "I'll skip the description. I can still record a request for a person at the business if I have your contact details.",
   recoveredStuck: "Thanks, that worked.",
@@ -123,4 +158,12 @@ export const SAY = {
   noContactAdviceGeneric: "Please try again in a few minutes, or contact the business another way.",
 };
 
-export const FIELD_LABEL = { phone: "phone number", email: "email address", zip: "ZIP code", name: "name", urgency: "urgency", issue: "description" };
+export const FIELD_LABEL = { phone: "phone number", email: "email address", zip: "ZIP code", address: "street address", name: "name", urgency: "urgency", issue: "description" };
+
+// ---- language selection (Stage 7C, KI-62) ----------------------------------------------------------------------
+import { PROMPTS_ES, RETRY_ES, WHY_ES, SAY_ES, TEXT_ES, FIELD_LABEL_ES } from "./phrases.es.js";
+const EN_CATALOG = Object.freeze({ PROMPTS, RETRY, WHY, SAY, TEXT, FIELD_LABEL });
+const ES_CATALOG = Object.freeze({ PROMPTS: PROMPTS_ES, RETRY: RETRY_ES, WHY: WHY_ES, SAY: SAY_ES, TEXT: TEXT_ES, FIELD_LABEL: FIELD_LABEL_ES });
+export const CATALOGS = Object.freeze({ en: EN_CATALOG, es: ES_CATALOG });
+/** The wording for a language; anything unknown is English. Spanish wording has NOT had a native-speaker review (KI-62). */
+export const catalogFor = (lang) => CATALOGS[lang] ?? EN_CATALOG;
