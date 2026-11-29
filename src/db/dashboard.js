@@ -185,7 +185,7 @@ export function dashboardRepo(db, B) {
           categories,
           daily,
           outcomes: { won: outcomes.won ?? 0, lost: outcomes.lost ?? 0, sampleSize: outcomes.outcomeSampleSize ?? 0 },
-          methodology: "Counts are based on leads created within the selected date range. Outcomes include only owner-entered won/lost statuses; no revenue or job value is inferred."
+          methodology: "Counts are based on leads created within the selected date range. Outcomes include only owner-entered won/lost statuses; No revenue or job value is inferred."
         };
       });
     },
