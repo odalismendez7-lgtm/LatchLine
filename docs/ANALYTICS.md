@@ -1,6 +1,6 @@
 # Analytics and Customer Value
 
-Last updated: 2026-11-16 · Status: DESIGN (nothing implemented)
+Last updated: 2026-11-30 · Status: IMPLEMENTED FOUNDATION (see `STAGE7_ENTITLEMENTS_ANALYTICS.md`); no billing or revenue inference
 
 Goal: give owners a real reason to stay by showing measurable value, **without inventing results or exaggerating revenue**.
 
@@ -12,7 +12,7 @@ Goal: give owners a real reason to stay by showing measurable value, **without i
 4. Any estimate must be labeled as an estimate and use assumptions the owner entered themselves (shown next to the number).
 5. Show the measurement period and sample size.
 
-## Metrics (planned)
+## Metrics currently available in the owner dashboard
 
 | Owner benefit | Metric | Source |
 |---|---|---|
