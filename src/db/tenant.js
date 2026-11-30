@@ -340,16 +340,27 @@ export function forBusiness(db, businessId) {
         return { allowed: value === true || (value && typeof value === "object" && value.enabled === true), value, source: "plan" };
       });
     },
-    async recordUsage(metricKey, periodStart, amount = 1) {
+    async recordUsage(metricKey, periodStart, amount = 1, eventId) {
       if (typeof metricKey !== "string" || !/^[a-z][a-z0-9_.-]{0,99}$/.test(metricKey)) throw new DbError("invalid_data", "invalid usage metric");
       if (!validUsagePeriod(periodStart)) throw new DbError("invalid_data", "invalid usage period");
       if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) throw new DbError("invalid_data", "invalid usage amount");
+      if (typeof eventId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(eventId)) throw new DbError("invalid_data", "a stable usage event id is required");
       return guard(async () => {
         const t = nowIso();
-        await db.run("INSERT INTO usage_counters (business_id, metric_key, period_start, count, updated_at) VALUES (?,?,?,?,?) ON CONFLICT(business_id,metric_key,period_start) DO UPDATE SET count = usage_counters.count + excluded.count, updated_at = excluded.updated_at", [B, metricKey, periodStart, amount, t]);
+        // The insert and its trigger are one atomic SQLite operation. Replays with the same event id cannot increment twice.
+        const inserted = await db.run(
+          "INSERT OR IGNORE INTO usage_events (business_id, event_id, metric_key, period_start, amount, created_at) VALUES (?,?,?,?,?,?)",
+          [B, eventId, metricKey, periodStart, amount, t]);
+        const event = await db.first(
+          "SELECT metric_key, period_start, amount FROM usage_events WHERE business_id = ? AND event_id = ?",
+          [B, eventId]);
+        if (!event) throw new DbError("not_persisted", "usage event was not persisted");
+        if (event.metric_key !== metricKey || event.period_start !== periodStart || event.amount !== amount) {
+          throw new DbError("idempotency_conflict", "usage event id was reused with different values");
+        }
         const row = await db.first("SELECT count FROM usage_counters WHERE business_id = ? AND metric_key = ? AND period_start = ?", [B, metricKey, periodStart]);
         if (!row) throw new DbError("not_persisted", "usage counter was not persisted");
-        return { metricKey, periodStart, count: row.count };
+        return { metricKey, periodStart, count: row.count, duplicate: inserted.changes === 0 };
       });
     },
     async usage(metricKey, periodStart) {
