@@ -282,6 +282,15 @@ describe("chat request idempotency", () => {
     assert.equal((await db.first("SELECT count FROM usage_counters WHERE business_id = 'bravo-plumbing' AND metric_key = 'chat_messages'")).count, 1);
     assert.equal((await db.first("SELECT COUNT(*) n FROM usage_events")).n, 2);
   });
+  test("a request key reused after reply-ledger expiry with different content counts as a new usage event", async () => {
+    const { app, db } = await setup();
+    const key = "usage-reused-after-ttl";
+    assert.equal((await post(app, { message: "my kitchen faucet keeps dripping", siteKey: KEY_A }, { idempotencyKey: key })).status, 200);
+    await db.run("DELETE FROM chat_request_dedup WHERE business_id = 'acme-plumbing' AND request_key = ?", [key]);
+    assert.equal((await post(app, { message: "my bathroom sink drain is slow", siteKey: KEY_A }, { idempotencyKey: key })).status, 200);
+    assert.equal((await db.first("SELECT count FROM usage_counters WHERE business_id = 'acme-plumbing' AND metric_key = 'chat_messages'")).count, 2);
+    assert.equal((await db.first("SELECT COUNT(*) n FROM usage_events WHERE business_id = 'acme-plumbing'")).n, 2);
+  });
   test("a key cannot replay a response for different message content", async () => {
     const { app, db } = await setup();
     const key = "same-key-different-payload";
