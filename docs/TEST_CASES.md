@@ -286,3 +286,8 @@ GitHub Actions PR run: [45918958546](https://github.com/odalismendez7-lgtm/Latch
 - Not run / not possible: hosted D1 (wrangler not logged in), real Resend/OpenAI (no keys), real screen readers, native Spanish review.
 
 - 2026-11-29 (later): KI-59 counter implemented (migration 0012, `tests/audit.emergencyreject.test.mjs`, 3 tests). Local full `npm test`: 1304/1304. Migration-list tests updated to 12 migrations (outdated counts, not weakened).
+
+## 2026-11-30: Stage 6 integration review (branch claude/stage6-emergency-notify, based on PR #3 head 627e0aa)
+- PR #3 verified: base `codex/idempotency-ownership-fencing`, 2 commits, 18 files, mergeable (state "unstable" only because of the Cloudflare check, see KI-70).
+- New tests: `audit.emergencyfallback` (6), `audit.notifystarvation` (3), `audit.emergencyreject` (+1 flood throttle). One existing test changed on purpose (`app.test.mjs`, key reuse used an emergency-looking message; see DECISIONS 81).
+- New script `scripts/check-migration-conflicts.mjs` (read-only); run against `origin/codex/stage-7c-wip`: 2 number collisions (0006, 0007), no duplicate table/column names. See `docs/STAGE7C_RECONCILIATION.md`.

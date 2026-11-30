@@ -104,7 +104,7 @@ export async function dispatchDue({ db, channels, now = () => new Date().toISOSt
 
     // ---- confirm delivery (only what the provider actually reports) ----
     let waiting = [];
-    try { waiting = await N.awaitingConfirmation(20); } catch { err("database_unavailable"); summary.ok = false; }
+    try { waiting = await N.awaitingConfirmation(20, now()); } catch { err("database_unavailable"); summary.ok = false; }
     for (const n of waiting) {
       const provider = channels[n.channel];
       if (!provider || provider.id !== n.provider_id || typeof provider.getDeliveryStatus !== "function") continue;

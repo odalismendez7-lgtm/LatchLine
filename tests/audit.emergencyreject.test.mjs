@@ -53,3 +53,12 @@ test("old counter rows are purged by the scheduled cleanup and the overview expo
   await D.purgeRequestLedger(new Date(w.t + 8 * 24 * 3600000).toISOString());
   assert.equal(await w.db.first("SELECT COUNT(*) n FROM emergency_rejections").then((x) => x.n), 0);
 });
+
+test("a flood of refused emergency messages costs at most one counter write per 2 seconds and every customer still gets safety guidance", async () => {
+  const w = await world();
+  await w.chat("sk_acme_000000001", O1, "hi"); // consume the single allowed request
+  const results = [];
+  for (let i = 0; i < 12; i++) results.push(await w.chat("sk_acme_000000001", O1, "I smell gas in my kitchen and the stove is hissing"));
+  for (const r of results) { assert.equal(r.status, 200); assert.equal(r.body.persisted, false); assert.match(r.body.reply, /gas/i); }
+  assert.equal(await forBusiness(w.db, "acme").dashboard.recentEmergencyRejections(w.t), 1, "throttled to one count (lower bound), not twelve");
+});
