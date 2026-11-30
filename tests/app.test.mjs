@@ -263,6 +263,25 @@ describe("chat request idempotency", () => {
     assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 1);
     assert.equal((await db.first("SELECT COUNT(*) n FROM chat_request_dedup")).n, 1);
   });
+  test("persisted chat usage is counted once per idempotency key and isolated by tenant", async () => {
+    const { app, db } = await setup();
+    const key = "usage-tenant-key-0001";
+    const aBody = { message: "my kitchen faucet keeps dripping", siteKey: KEY_A };
+    const bBody = { message: "my bathroom sink drain is slow", siteKey: KEY_B };
+    assert.equal((await post(app, aBody, { idempotencyKey: key })).status, 200);
+    assert.equal((await post(app, bBody, { origin: B_ORIGIN, idempotencyKey: key })).status, 200);
+    assert.equal((await db.first("SELECT count FROM usage_counters WHERE business_id = 'acme-plumbing' AND metric_key = 'chat_messages'")).count, 1);
+    assert.equal((await db.first("SELECT count FROM usage_counters WHERE business_id = 'bravo-plumbing' AND metric_key = 'chat_messages'")).count, 1);
+    const receipts = await db.all("SELECT business_id, event_id FROM usage_events ORDER BY business_id");
+    assert.equal(receipts.length, 2);
+    assert.ok(receipts.every((r) => r.event_id.length === 64 && r.event_id !== key));
+
+    assert.equal((await post(app, aBody, { idempotencyKey: key })).status, 200);
+    assert.equal((await post(app, bBody, { origin: B_ORIGIN, idempotencyKey: key })).status, 200);
+    assert.equal((await db.first("SELECT count FROM usage_counters WHERE business_id = 'acme-plumbing' AND metric_key = 'chat_messages'")).count, 1);
+    assert.equal((await db.first("SELECT count FROM usage_counters WHERE business_id = 'bravo-plumbing' AND metric_key = 'chat_messages'")).count, 1);
+    assert.equal((await db.first("SELECT COUNT(*) n FROM usage_events")).n, 2);
+  });
   test("a key cannot replay a response for different message content", async () => {
     const { app, db } = await setup();
     const key = "same-key-different-payload";
