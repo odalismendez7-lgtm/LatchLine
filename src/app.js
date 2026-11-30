@@ -259,12 +259,13 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           const requestKey = request.headers.get("Idempotency-Key") || "";
           let dedupClaimed = false;
           let dedupClaimToken = null;
+          let requestFingerprint = null;
           const conversationId = typeof body.conversationId === "string" ? body.conversationId.slice(0, 80) : null;
           if (requestKey) {
             if (!/^[A-Za-z0-9._:-]{8,128}$/.test(requestKey)) return (await safetyFallback("badid", origin)) ?? json({ error: "Invalid idempotency key" }, 400, origin);
             // A key identifies one exact logical request. Reusing it with edited content
             // must not silently replay a response belonging to a different message.
-            const requestFingerprint = await hashKey(salt, "chat-request", JSON.stringify({ message: normalized.value, conversationId }));
+            requestFingerprint = await hashKey(salt, "chat-request", JSON.stringify({ message: normalized.value, conversationId }));
             const t = new Date(now()).toISOString();
             // Each active attempt owns a unique fencing token. A stale takeover replaces
             // it atomically; the previous request can no longer complete or release the claim.
