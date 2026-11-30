@@ -1,6 +1,6 @@
 # Roadmap and Future Improvements
 
-Last updated: 2026-11-27 · Each stage ends with: what was built, files changed, tests run, errors/limitations, next step. Nothing deploys publicly or costs money without founder approval.
+Last updated: 2026-11-30 · Each stage ends with: what was built, files changed, tests run, errors/limitations, next step. Nothing deploys publicly or costs money without founder approval.
 
 ## Stages
 
@@ -18,8 +18,9 @@ Last updated: 2026-11-27 · Each stage ends with: what was built, files changed,
 | 6e readiness gate (done, 2026-11-23, **gate NOT passed**) | Safety text now survives business-limit, database and engine failures (R1); systematic tenant-isolation tests; end-to-end emergency workflow tests; KI-52 investigated; KI-55 design. Hosted D1 and real delivery verification blocked by missing access/provider (KI-60, KI-61) | 1067 tests pass; `PRODUCTION_READINESS_GATE.md`, `ALERT_FLOOD_PROTECTION.md` |
 | 7 website chat widget (built, tests pass, 2026-11-24, **not deployed**) | Embeddable widget + `/widget.js` + `/api/widget/config`, honest failure states, emergency safety text on every failure path, recovery/restart/accessibility/phone layout, install guide, reproducible conversation evaluation (found and fixed name-capture, repetition, context defects) | Browser, server and evaluation tests pass; see `WIDGET.md`, `CONVERSATION_EVAL.md`. Not hosted; mock AI only |
 | 7b independent adversarial audit (done, 2026-11-24) | Adversarial conversation/widget/tenant testing plus an independent reviewer; 20+ confirmed defects fixed with regression tests | `WIDGET_AUDIT_7B.md`. Unresolved: KI-62 to KI-68 and earlier KI-55/59/52/60/61/46. **Not production-ready.** Next milestone candidates need founder decisions (hosting, real provider, languages, address, idempotency key) |
-| 7c (in progress, 2026-11-27) | Entitlement/usage backend and owner analytics: migration 0009, tenant-bound resolver, default-deny feature lookup, per-business overrides, atomic usage counters, date-bounded analytics API, and dashboard view. No billing or plan gating activated. | Tests added for tenant isolation, overrides, usage, date validation and analytics; GitHub Actions verification is pending/cancelled on earlier runs. Next: verify CI, then implement guarded limit enforcement and usage instrumentation. |
-| 8 | Security hardening (rate limits, validation, audit log), backup/restore drill, runbooks, readiness report | Full test matrix in `TEST_CASES.md` run and results recorded |
+| 7c (in progress; integration blocked) | Entitlement/usage backend and owner analytics exist on a separate work branch, alongside Spanish/mixed-intent/widget-language improvements. The branch conflicts with the Stage 6 migration numbering, idempotency design, and address schema; do not merge wholesale. | Reconcile against Stage 6 migrations 0006–0012, port only non-conflicting features, run fresh-database migration and full CI tests. See `STAGE7C_RECONCILIATION.md` and `STAGES_7_8_9_EXECUTION.md`. No billing or plan gating activated. |
+| 8 (in progress) | Security hardening, privacy/tenant-isolation regression matrix, abuse controls, backup/restore drills, operational runbooks, readiness report | Full automated matrix passes; isolated restore drill succeeds; hosted recovery is separately verified or explicitly blocked. See `STAGE8_BACKUP_RESTORE_RUNBOOK.md`. |
+| 9 (approved scope; not started) | Controlled launch preparation only: provider/model review, customer onboarding, human reviews, measured costs, bounded pilot design, rollback and go/no-go | All external evidence gates pass and the founder separately authorizes any launch. See `STAGE9_CONTROLLED_LAUNCH.md`. Stage 9 completion is not launch authorization. |
 
 ## Stage 4 (done, 2026-11-18): notifications and human handoff
 
@@ -29,11 +30,11 @@ Provider-independent notifier adapter with a mock default, outbox with idempoten
 
 Demo authentication with real logic and a mock mailer, roles, tenant-checked dashboard API and UI, simulated contact verification, settings feeding the verified knowledge base. Not production-ready (see `SECURITY.md`).
 
-## Next up (proposal, needs founder go-ahead)
+## Current execution boundary
 
-Decisions that need you: (0) approve one throwaway probe Worker on a real free Cloudflare account to learn the production PBKDF2 cap and CPU behavior, then decide how to handle KI-30 (options in `RUNTIME_VALIDATION.md`); (1) hosting plan: password sign-in does not fit the Free plan's 10 ms CPU (measured); (2) choose and approve a real email provider after a cost/privacy/terms review (needed for real accounts, real contact verification and real notifications, KI-31/36); (3) approve any hosting. Engineering work that needs no spending: per-business notification budget and spam protection (KI-27), cleanup of unverified accounts (KI-33), retention/deletion policy (KI-17/38), accessibility review (KI-37), a dashboard "Website" page for site key and allowed origins (KI-42).
+Founder approval covers engineering preparation for Stages 7–9 only. It does NOT authorize paid services, live provider sends, public deployment, billing, production database changes, or processing real customer data. Remaining founder-assisted gates: Cloudflare authentication and isolated hosted validation (KI-60/KI-30); provider and test-recipient approval for real email (KI-61); provider/key/cost/privacy approval for live AI evaluation; and access to qualified plumbing/Spanish reviewers plus manual accessibility testers. Continue all safe local engineering while those gates are pending.
 
-## Future improvements (not scheduled)
+## Future improvements (not scheduled after Stage 9)
 
 - Real billing integration (requires approval).
 - Real SMS/email providers (requires approval).
