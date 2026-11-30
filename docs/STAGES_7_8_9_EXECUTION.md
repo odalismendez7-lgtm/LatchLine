@@ -17,17 +17,17 @@ Status: execution plan approved by the founder in chat; engineering only. No bil
 
 ### Work already present
 - Embeddable website widget and browser/server tests (Stage 7 widget).
-- The `codex/stage-7c-wip` branch contains Spanish/mixed-intent/address/idempotency changes, but it is not integrated with the current Stage 6 line. The roadmap describes entitlement/usage/analytics work, while `FEATURE_STATUS.md` still marks plans and analytics as not started; no matching entitlement implementation was found in the checked branch snapshots. Treat entitlements and analytics as not implemented until code is located or built.
-- The current Stage 6 line contains migrations 0006–0012, request idempotency with claim fencing, 24-hour reply-ledger retention, and structured address fields.
+- The current integration line already contains Stage 7 foundations: migration 0009 entitlements, a tenant-bound default-deny resolver, per-business overrides, atomic usage counters, date-bounded analytics API, and dashboard analytics view. This branch adds migration 0013, an opaque tenant-scoped usage-event ledger and trigger so retries cannot double-count. The separate `codex/stage-7c-wip` branch contains Spanish/mixed-intent/address/idempotency changes and conflicts with the integrated Stage 6 schema.
+- The current integrated line contains migrations 0006–0013, request idempotency with claim fencing, 24-hour reply-ledger retention, structured address fields, and idempotent usage-event receipts.
 
 ### Execution order
 1. Reconcile the Stage 7C branch before porting code. Use `STAGE7C_RECONCILIATION.md` as the conflict inventory; do not merge it wholesale.
 2. Preserve the Stage 6 idempotency contract (`Idempotency-Key`, `chat_request_dedup`, claim tokens, cascade, purge). Do not introduce the competing `message_receipts` / `clientMessageId` ledger.
 3. Preserve Stage 6 structured address columns (`address_line1`, `address_line2`, `city`, `state`). Do not add a second `address` / `unit` representation.
 4. Port only non-conflicting Stage 7C improvements: Spanish phrase catalog/parity checks, mixed-intent splitting, language preference in emergency detection, and widget language switching. Merge the two address prompt catalogs without asking for unnecessary personal information.
-5. Complete the existing entitlement/usage/analytics implementation already present in the Stage 6 line: inspect resolver edge cases, verify atomic usage increments and date validation, add/verify dedicated tests, and confirm dashboard metrics are tenant-scoped. Do not create a second entitlement migration or duplicate tables.
+5. Complete the existing entitlement/usage/analytics implementation: verify resolver edge cases, migration 0013's idempotent event trigger, UTC date validation, dashboard metric accuracy, and tenant isolation. Usage-event receipts are now keyed by a stable opaque event ID; do not create a second entitlement migration or duplicate tables.
 6. Add atomic usage-accounting tests, reset-boundary/time-zone tests, override isolation tests, cross-tenant analytics tests, and tests proving safety features remain available at every plan level.
-7. Instrument actual usage only after tests prove retries/idempotency cannot double-count. Do not activate hard usage blocking until the behavior is transparent and tested.
+7. Wire actual usage instrumentation only where the existing chat idempotency key can supply the same stable event ID on every retry; do not count failed/unsaved requests. Do not activate hard usage blocking until the behavior is transparent and tested.
 8. Keep prices and limits provisional. No billing provider, payment collection, or plan enforcement that could interrupt emergency handling.
 
 ### Exit criteria
