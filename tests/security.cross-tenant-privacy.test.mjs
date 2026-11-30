@@ -126,6 +126,7 @@ test("cross-tenant privacy export and retention execution are denied without sid
     `/api/biz/${ownerA.bizId}/leads/${leadId}`,
     { cookie: ownerA.cookie },
   );
-  assert.equal(ownerAStillHasLead.status, 200);\n  assert.equal(ownerAStillHasLead.data.lead.id, leadId);
+  assert.equal(ownerAStillHasLead.status, 200);
+  assert.equal(ownerAStillHasLead.data.lead.id, leadId);
   assert.equal(ownerAStillHasLead.data.lead.email, "tenant-a-customer@example.test");
 });
