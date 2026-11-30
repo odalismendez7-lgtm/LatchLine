@@ -307,7 +307,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           if (dedupClaimed && result.persisted !== false && !result.degraded?.database) {
             const t = new Date(now()).toISOString();
             const tenant = forBusiness(db, business.id);
-            const usageEventId = await hashKey(salt, "usage-event", requestKey);
+            const usageEventId = await hashKey(salt, "usage-event", JSON.stringify({ requestKey, requestFingerprint }));
             const completed = await db.batch([
               { sql: "UPDATE chat_request_dedup SET status = 'completed', conversation_id = ?, response_json = ?, updated_at = ?, claim_token = NULL WHERE business_id = ? AND request_key = ? AND status = 'processing' AND claim_token = ?", params: [result.conversationId, JSON.stringify(responseBody), t, business.id, requestKey, dedupClaimToken] },
               tenant.entitlements.usageEventStatementAfterChange("chat_messages", t.slice(0, 10), 1, usageEventId, t),
