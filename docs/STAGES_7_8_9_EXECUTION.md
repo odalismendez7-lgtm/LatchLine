@@ -17,7 +17,7 @@ Status: execution plan approved by the founder in chat; engineering only. No bil
 
 ### Work already present
 - Embeddable website widget and browser/server tests (Stage 7 widget).
-- A separate Stage 7C work branch contains entitlement/usage/analytics work and conversational improvements, but it is not integrated with the current Stage 6 line.
+- The `codex/stage-7c-wip` branch contains Spanish/mixed-intent/address/idempotency changes, but it is not integrated with the current Stage 6 line. The roadmap describes entitlement/usage/analytics work, while `FEATURE_STATUS.md` still marks plans and analytics as not started; no matching entitlement implementation was found in the checked branch snapshots. Treat entitlements and analytics as not implemented until code is located or built.
 - The current Stage 6 line contains migrations 0006–0012, request idempotency with claim fencing, 24-hour reply-ledger retention, and structured address fields.
 
 ### Execution order
@@ -25,7 +25,7 @@ Status: execution plan approved by the founder in chat; engineering only. No bil
 2. Preserve the Stage 6 idempotency contract (`Idempotency-Key`, `chat_request_dedup`, claim tokens, cascade, purge). Do not introduce the competing `message_receipts` / `clientMessageId` ledger.
 3. Preserve Stage 6 structured address columns (`address_line1`, `address_line2`, `city`, `state`). Do not add a second `address` / `unit` representation.
 4. Port only non-conflicting Stage 7C improvements: Spanish phrase catalog/parity checks, mixed-intent splitting, language preference in emergency detection, and widget language switching. Merge the two address prompt catalogs without asking for unnecessary personal information.
-5. Integrate entitlement/usage backend and owner analytics from the existing Stage 7C implementation only after its schema and repository changes are rebased against migrations 0006–0012. Keep default-deny behavior and tenant-bound lookups.
+5. Resolve the roadmap/status discrepancy: locate the claimed entitlement/usage/analytics implementation if it exists in another accessible ref; otherwise implement it as new work on this branch, starting with a reviewed migration after 0012. Keep default-deny behavior and tenant-bound lookups.
 6. Add atomic usage-accounting tests, reset-boundary/time-zone tests, override isolation tests, cross-tenant analytics tests, and tests proving safety features remain available at every plan level.
 7. Instrument actual usage only after tests prove retries/idempotency cannot double-count. Do not activate hard usage blocking until the behavior is transparent and tested.
 8. Keep prices and limits provisional. No billing provider, payment collection, or plan enforcement that could interrupt emergency handling.
