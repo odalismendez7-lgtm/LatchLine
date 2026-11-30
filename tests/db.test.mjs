@@ -22,7 +22,7 @@ const lead = (o = {}) => ({ name: "Jane Doe", phone: "+15125550142", email: "jan
 describe("migrations", () => {
   test("apply once and are idempotent", () => {
     const db = new SqliteAdapter(":memory:");
-    assert.deepEqual(migrate(db), ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql"]);
+    assert.deepEqual(migrate(db), ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql"]);
     assert.deepEqual(migrate(db), []);
   });
 });
@@ -234,15 +234,21 @@ describe("tenant entitlements and usage", () => {
     await db.run("INSERT INTO business_entitlement_overrides (business_id,feature_key,value_json,updated_at) VALUES ('acme-plumbing','reports.export','true','2026-01-02')");
     assert.equal((await A.entitlements.resolve("reports.export")).allowed, true);
   });
-  test("usage increments atomically by tenant and period; invalid input is rejected", async () => {
+  test("usage increments atomically and idempotently by tenant and period; invalid input is rejected", async () => {
     const { A, B } = await seed(fresh());
-    const results = await Promise.all(Array.from({ length: 10 }, () => A.entitlements.recordUsage("messages", "2026-11-01")));
+    const ids = Array.from({ length: 10 }, (_, i) => `event_${String(i).padStart(12, "0")}`);
+    const results = await Promise.all(ids.map((id) => A.entitlements.recordUsage("messages", "2026-11-01", 1, id)));
     assert.equal(results.at(-1).count, 10);
     assert.equal(await A.entitlements.usage("messages", "2026-11-01"), 10);
     assert.equal(await B.entitlements.usage("messages", "2026-11-01"), 0);
     assert.equal(await A.entitlements.usage("messages", "2026-12-01"), 0);
-    await assert.rejects(A.entitlements.recordUsage("../messages", "2026-11-01"), (e) => e.code === "invalid_data");
-    await assert.rejects(A.entitlements.recordUsage("messages", "not-a-date"), (e) => e.code === "invalid_data");
+    const replay = await A.entitlements.recordUsage("messages", "2026-11-01", 1, ids[0]);
+    assert.equal(replay.duplicate, true);
+    assert.equal(replay.count, 10, "replaying one event must not increment twice");
+    await assert.rejects(A.entitlements.recordUsage("different_metric", "2026-11-01", 1, ids[0]), (e) => e.code === "idempotency_conflict");
+    await assert.rejects(A.entitlements.recordUsage("../messages", "2026-11-01", 1, "event_invalidmetric0001"), (e) => e.code === "invalid_data");
+    await assert.rejects(A.entitlements.recordUsage("messages", "not-a-date", 1, "event_invalidperiod0001"), (e) => e.code === "invalid_data");
+    await assert.rejects(A.entitlements.usage("messages", "2026-99-99"), (e) => e.code === "invalid_data");
   });
 });
 

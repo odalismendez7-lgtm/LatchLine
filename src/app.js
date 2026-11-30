@@ -259,12 +259,13 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           const requestKey = request.headers.get("Idempotency-Key") || "";
           let dedupClaimed = false;
           let dedupClaimToken = null;
+          let requestFingerprint = null;
           const conversationId = typeof body.conversationId === "string" ? body.conversationId.slice(0, 80) : null;
           if (requestKey) {
             if (!/^[A-Za-z0-9._:-]{8,128}$/.test(requestKey)) return (await safetyFallback("badid", origin)) ?? json({ error: "Invalid idempotency key" }, 400, origin);
             // A key identifies one exact logical request. Reusing it with edited content
             // must not silently replay a response belonging to a different message.
-            const requestFingerprint = await hashKey(salt, "chat-request", JSON.stringify({ message: normalized.value, conversationId }));
+            requestFingerprint = await hashKey(salt, "chat-request", JSON.stringify({ message: normalized.value, conversationId }));
             const t = new Date(now()).toISOString();
             // Each active attempt owns a unique fencing token. A stale takeover replaces
             // it atomically; the previous request can no longer complete or release the claim.
@@ -306,10 +307,15 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           // after the database has recovered, or the customer's message would never be saved.
           if (dedupClaimed && result.persisted !== false && !result.degraded?.database) {
             const t = new Date(now()).toISOString();
-            const completed = await db.run("UPDATE chat_request_dedup SET status = 'completed', conversation_id = ?, response_json = ?, updated_at = ?, claim_token = NULL WHERE business_id = ? AND request_key = ? AND status = 'processing' AND claim_token = ?", [result.conversationId, JSON.stringify(responseBody), t, business.id, requestKey, dedupClaimToken]);
-            // A stale request may finish after a newer owner took over. It must never
-            // overwrite that owner's result or consider itself the successful owner.
-            dedupDone = completed.changes === 1;
+            const tenant = forBusiness(db, business.id);
+            const usageEventId = await hashKey(salt, "usage-event", JSON.stringify({ requestKey, requestFingerprint }));
+            const completed = await db.batch([
+              { sql: "UPDATE chat_request_dedup SET status = 'completed', conversation_id = ?, response_json = ?, updated_at = ?, claim_token = NULL WHERE business_id = ? AND request_key = ? AND status = 'processing' AND claim_token = ?", params: [result.conversationId, JSON.stringify(responseBody), t, business.id, requestKey, dedupClaimToken] },
+              tenant.entitlements.usageEventStatementAfterChange("chat_messages", t.slice(0, 10), 1, usageEventId, t),
+            ]);
+            // The usage receipt is inserted only if this request still owns the fenced completion.
+            // Its SQLite trigger increments the tenant counter atomically; retries cannot double-count.
+            dedupDone = completed[0].changes === 1;
           }
           return json(responseBody, 200, origin);
           } finally {
