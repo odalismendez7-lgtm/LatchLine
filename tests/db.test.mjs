@@ -243,6 +243,7 @@ describe("tenant entitlements and usage", () => {
     assert.equal(await A.entitlements.usage("messages", "2026-12-01"), 0);
     await assert.rejects(A.entitlements.recordUsage("../messages", "2026-11-01"), (e) => e.code === "invalid_data");
     await assert.rejects(A.entitlements.recordUsage("messages", "not-a-date"), (e) => e.code === "invalid_data");
+    await assert.rejects(A.entitlements.usage("messages", "2026-99-99"), (e) => e.code === "invalid_data");
   });
 });
 
