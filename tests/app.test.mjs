@@ -274,7 +274,7 @@ describe("chat request idempotency", () => {
     assert.equal((await db.first("SELECT count FROM usage_counters WHERE business_id = 'bravo-plumbing' AND metric_key = 'chat_messages'")).count, 1);
     const receipts = await db.all("SELECT business_id, event_id FROM usage_events ORDER BY business_id");
     assert.equal(receipts.length, 2);
-    assert.ok(receipts.every((r) => r.event_id.length === 64 && r.event_id !== key));
+    assert.ok(receipts.every((r) => r.event_id.length === 32 && r.event_id !== key));
 
     assert.equal((await post(app, aBody, { idempotencyKey: key })).status, 200);
     assert.equal((await post(app, bBody, { origin: B_ORIGIN, idempotencyKey: key })).status, 200);
