@@ -1,21 +1,43 @@
 # Stage 7 — Entitlements and analytics
 
-Status: in progress; billing is inactive.
+Last updated: 2026-11-30
+Status: **in progress; billing and hard plan enforcement are inactive.**
 
-## Guardrails
-- Plans and entitlement values are data; no scattered plan-name checks.
-- Tenant-specific overrides supported.
-- Safety/emergency protections and truthful responses are never gated.
-- Proposed prices remain display-only and provisional pending cost review.
-- Analytics use counted records, state period/sample size, and never claim revenue or wins without owner-entered outcomes.
-- No deployment, paid resource, payment processor, or real provider activation.
+## Implemented foundations
 
-## Migration foundation
-Migration 0009 creates plans, plan entitlement JSON values, business subscription assignments, per-business overrides and period-based usage counters. It does not seed plan prices, assign plans, or restrict live traffic.
+- Migration 0009 creates plans, plan entitlement values, business subscription assignments, per-business overrides, and period-based usage counters.
+- `forBusiness(db, businessId).entitlements.resolve()` is tenant-bound, default-deny for unknown/missing features, and checks active plan state.
+- Per-business overrides are supported and take precedence over plan values.
+- Usage counters are tenant-bound and increment atomically with an upsert. Metric keys and UTC calendar periods are validated on both writes and reads.
+- Dashboard analytics API and UI report actual lead counts, daily activity, categories, emergency counts, statuses, and owner-entered won/lost outcomes.
+- Analytics requires an inclusive UTC date range no longer than 366 days, shows sample sizes, and explicitly states that no revenue or job value is inferred.
+- Automated coverage is in `tests/db.test.mjs` and `tests/dashboard.ui.test.mjs`.
+
+## Safety and commercial guardrails
+
+- Emergency recognition, emergency safety replies, truthful save/send status, and human handoff must remain available on every plan.
+- No plan name checks scattered through request handlers; feature decisions must use the tenant-bound resolver.
+- Unknown features remain denied. Do not make unknown keys permissive.
+- Proposed prices remain display-only and provisional pending measured cost review.
+- No payment provider, billing credentials, subscription checkout, automatic plan downgrade, or customer-facing hard usage block is active.
+- The usage counter primitive is atomic but does not itself deduplicate repeated event calls. Do not instrument retryable chat paths until the caller supplies an idempotent event identity or proves the call is made exactly once.
+
+## Remaining Stage 7 work
+
+1. Run and record full CI on the current integrated Stage 6 line and this Stage 7–9 branch.
+2. Verify a fresh database applies migration 0009 once, and repeated migration application is a no-op.
+3. Add/verify paused/cancelled/inactive-plan and override edge cases, invalid JSON defense, date boundaries, and concurrent increments.
+4. Decide how plan assignments and overrides will be provisioned securely; no public self-service plan editing should be added without role checks and audit events.
+5. Add idempotent usage-event recording before instrumenting customer message paths.
+6. Verify analytics date boundaries and tenant isolation on the hosted D1 runtime after Stage 6 hosted validation.
+7. Update `FEATURE_STATUS.md` and `TEST_CASES.md` only with completed evidence.
 
 ## Exit criteria
-1. Tenant-isolated entitlement resolver, overrides, default deny for unknown keys.
-2. Safe usage recording and period queries.
-3. Analytics API/UI, factual metrics with explicit period.
-4. Tests for isolation, overrides, unknown keys, usage, periods and metric accuracy.
-5. Passing CI with recorded results.
+
+- Full suite and fresh-database migration tests pass on the integrated branch.
+- Entitlement resolver is default-deny, tenant-scoped, and fails safely.
+- Usage counters are atomic; actual usage instrumentation is idempotent and period-bound.
+- Analytics totals are derived from persisted records and tested for tenant isolation and inclusive UTC date boundaries.
+- Emergency detection, safety replies, and human handoff are never gated by plan.
+- CI is green and code review is complete.
+- Billing and public plan enforcement remain off unless separately approved.
