@@ -340,6 +340,18 @@ export function forBusiness(db, businessId) {
         return { allowed: value === true || (value && typeof value === "object" && value.enabled === true), value, source: "plan" };
       });
     },
+    usageEventStatementAfterChange(metricKey, periodStart, amount, eventId, createdAt = nowIso()) {
+      if (typeof metricKey !== "string" || !/^[a-z][a-z0-9_.-]{0,99}$/.test(metricKey)) throw new DbError("invalid_data", "invalid usage metric");
+      if (!validUsagePeriod(periodStart)) throw new DbError("invalid_data", "invalid usage period");
+      if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) throw new DbError("invalid_data", "invalid usage amount");
+      if (typeof eventId !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(eventId)) throw new DbError("invalid_data", "a stable usage event id is required");
+      if (typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))) throw new DbError("invalid_data", "invalid usage event timestamp");
+      // Must be the statement immediately after a successful compare-and-set in db.batch().
+      return {
+        sql: "INSERT OR IGNORE INTO usage_events (business_id, event_id, metric_key, period_start, amount, created_at) SELECT ?,?,?,?,?,? WHERE changes() = 1",
+        params: [B, eventId, metricKey, periodStart, amount, createdAt],
+      };
+    },
     async recordUsage(metricKey, periodStart, amount = 1, eventId) {
       if (typeof metricKey !== "string" || !/^[a-z][a-z0-9_.-]{0,99}$/.test(metricKey)) throw new DbError("invalid_data", "invalid usage metric");
       if (!validUsagePeriod(periodStart)) throw new DbError("invalid_data", "invalid usage period");
