@@ -15,7 +15,7 @@ Status: **IN PROGRESS — not a security certification and not production-ready.
 | Notification starvation | PR #5 adds 48-hour delivery-confirmation polling window and tests | Pending CI on integrated branch |
 | Rate limiting / emergency rejection count | Per-client and per-business limits plus bounded emergency rejection counter; limitations remain documented in KI-59 | Partial |
 | Audit minimization | Audit schema and event coverage exist; full payload-by-payload minimization review remains | Open |
-| Backup and restore | Runbook drafted in `STAGE8_BACKUP_RESTORE_RUNBOOK.md`; no local or hosted restore drill evidenced yet | Open |
+| Backup and restore | Runbook drafted; `tests/backup.restore.test.mjs` adds a synthetic local `VACUUM INTO`/restore drill checking schema ledger, integrity, foreign keys, and tenant-scoped reads | Added on this branch; CI pending. Hosted D1 restore remains unverified |
 | Hosted D1 / Worker | No authenticated hosted test has been completed | Blocked on founder Cloudflare access |
 | Real notification provider | Resend adapter is opt-in; no live send or delivery receipt verified | Blocked on provider setup and explicit send approval |
 | Screen-reader / native Spanish / plumbing review | Automated browser checks do not replace human review | Open |
