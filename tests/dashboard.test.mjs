@@ -32,11 +32,11 @@ test("property addresses are hidden from viewers in structured fields and free t
 });
 
 test("viewer free-text redaction masks international phone numbers and multiline US addresses", () => {
-  const content = "Call +44 20 7946 0958 or email plumbing+test@example.test. Address: 123 Main Street,\\nApt 4, Bronx, NY 10467.";
+  const content = "Call +44 20 7946 0958 or email plumbing+test@example.test. Address: 123 Main Street,\nApt 4, Bronx, NY 10467.";
   const [message] = maskMessages([{ role: "customer", content }], "viewer");
-  assert.doesNotMatch(message.content, /\\+44 20 7946 0958|plumbing\\+test@example\\.test|123 Main Street|Apt 4|Bronx|10467/i);
-  assert.match(message.content, /\\[hidden\\]/);
-  assert.match(message.content, /\\[hidden address\\]/);
+  assert.doesNotMatch(message.content, /\+44 20 7946 0958|plumbing\+test@example\.test|123 Main Street|Apt 4|Bronx|10467/i);
+  assert.match(message.content, /\[hidden\]/);
+  assert.match(message.content, /\[hidden address\]/);
 });
 
 export async function makeWorld({ devMode = false } = {}) {
