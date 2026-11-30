@@ -27,7 +27,7 @@ Status: execution plan approved by the founder in chat; engineering only. No bil
 4. Port only non-conflicting Stage 7C improvements: Spanish phrase catalog/parity checks, mixed-intent splitting, language preference in emergency detection, and widget language switching. Merge the two address prompt catalogs without asking for unnecessary personal information.
 5. Complete the existing entitlement/usage/analytics implementation: verify resolver edge cases, migration 0013's idempotent event trigger, UTC date validation, dashboard metric accuracy, and tenant isolation. Usage-event receipts are now keyed by a stable opaque event ID; do not create a second entitlement migration or duplicate tables.
 6. Add atomic usage-accounting tests, reset-boundary/time-zone tests, override isolation tests, cross-tenant analytics tests, and tests proving safety features remain available at every plan level.
-7. Wire actual usage instrumentation only where the existing chat idempotency key can supply the same stable event ID on every retry; do not count failed/unsaved requests. Do not activate hard usage blocking until the behavior is transparent and tested.
+7. Verify the new persisted-chat usage instrumentation: stable event ID derived from the existing idempotency key, inserted only when the fenced completion succeeds, with failed/unsaved/stale-owner requests excluded. Keep hard usage blocking inactive until the behavior is transparent and tested.
 8. Keep prices and limits provisional. No billing provider, payment collection, or plan enforcement that could interrupt emergency handling.
 
 ### Exit criteria
