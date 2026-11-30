@@ -74,7 +74,7 @@ async function makeWorld() {
       emergencyCategories: [],
       summary: "Tenant A private test lead",
     });
-    return lead.id;
+    return { leadId: lead.id, conversationId: conversation.id };
   }
 
   return { db, call, signup, seedLead };
@@ -84,7 +84,28 @@ test("cross-tenant privacy export and retention execution are denied without sid
   const w = await makeWorld();
   const ownerA = await w.signup("privacy-owner-a@acme.example", "Acme Plumbing");
   const ownerB = await w.signup("privacy-owner-b@other.example", "Other Plumbing");
-  const leadId = await w.seedLead(ownerA.bizId);
+  const { leadId, conversationId } = await w.seedLead(ownerA.bizId);
+
+  const foreignLeadRead = await w.call(
+    "GET",
+    `/api/biz/${ownerB.bizId}/leads/${leadId}`,
+    { cookie: ownerB.cookie },
+  );
+  assert.equal(foreignLeadRead.status, 404);
+
+  const foreignLeadDelete = await w.call(
+    "DELETE",
+    `/api/biz/${ownerB.bizId}/leads/${leadId}`,
+    { cookie: ownerB.cookie, csrf: ownerB.csrf, body: {} },
+  );
+  assert.equal(foreignLeadDelete.status, 404);
+
+  const foreignConversationRead = await w.call(
+    "GET",
+    `/api/biz/${ownerB.bizId}/conversations/${conversationId}`,
+    { cookie: ownerB.cookie },
+  );
+  assert.equal(foreignConversationRead.status, 404);
 
   const exportAttempt = await w.call(
     "GET",
@@ -105,6 +126,6 @@ test("cross-tenant privacy export and retention execution are denied without sid
     `/api/biz/${ownerA.bizId}/leads/${leadId}`,
     { cookie: ownerA.cookie },
   );
-  assert.equal(ownerAStillHasLead.status, 200);
+  assert.equal(ownerAStillHasLead.status, 200);\n  assert.equal(ownerAStillHasLead.data.lead.id, leadId);
   assert.equal(ownerAStillHasLead.data.lead.email, "tenant-a-customer@example.test");
 });
