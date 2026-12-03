@@ -267,7 +267,8 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
         const C = createContactService({ T, mailer, now });
         switch (key) {
           case "GET contacts": {
-            const routing = await T.entitlements.resolve("staff_routing");
+            const paid = await T.subscription.receptionistAccess(new Date(now()).toISOString());
+            const routing = paid.allowed ? await T.entitlements.resolve("staff_routing") : { allowed: false };
             return out({ contacts: await C.list(), mode: mailer.simulated ? "simulated" : "real", routingLevel: routing.allowed ? routing.value : null });
           }
           case "POST contacts": { const r = await C.add(actor, { channel: body.channel, address: body.address }); return r.ok ? out(r, 201) : err(r.code === "duplicate" ? 409 : 400, r.code); }
