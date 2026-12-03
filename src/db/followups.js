@@ -1,5 +1,5 @@
 // Tenant-scoped, consent-first operational follow-up queue.
-// This module schedules and safely claims jobs; provider delivery is a separate release gate.
+// This module records consent and schedules eligible jobs; provider delivery is a separate release gate.
 import { DbError } from "./errors.js";
 import { nowIso, newId, json, guard } from "./util.js";
 
