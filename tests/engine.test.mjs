@@ -165,6 +165,50 @@ describe("happy path lead capture", () => {
   });
 });
 
+describe("paid lead-capture tier enforcement", () => {
+  async function setPlan(db, planId) {
+    await db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, ?, 'active', ?, ?, ?)",
+      ["acme-plumbing", planId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+    );
+  }
+
+  test("Essential does not request or persist the advanced structured service address", async () => {
+    const { db, deps, A } = await setup();
+    await setPlan(db, "essential");
+    const d = deps("acme-plumbing", { enforceTierEntitlements: true });
+    let r = await handleMessage(d, { message: "my toilet is leaking, service address is 123 Main St, Apt 4, Bronx, NY 10467" });
+    const id = r.conversationId;
+    r = await handleMessage(d, { message: "Jane Doe", conversationId: id });
+    r = await handleMessage(d, { message: "512-555-0142", conversationId: id });
+    r = await handleMessage(d, { message: "it can wait", conversationId: id });
+    assert.equal(r.leadStatus, "saved");
+    assert.doesNotMatch(r.reply, /street address/i);
+    const lead = (await A.leads.list())[0];
+    assert.equal(lead.address_line1, null);
+    assert.equal(lead.address_line2, null);
+    assert.equal(lead.preferred_contact, null);
+    assert.equal(lead.preferred_time, null);
+  });
+
+  test("Growth captures volunteered structured address and explicit contact/time preferences", async () => {
+    const { db, deps, A } = await setup();
+    await setPlan(db, "growth");
+    const d = deps("acme-plumbing", { enforceTierEntitlements: true });
+    let r = await handleMessage(d, { message: "my toilet is leaking, service address is 123 Main St, Apt 4, Bronx, NY 10467. Text me in the afternoon." });
+    const id = r.conversationId;
+    r = await handleMessage(d, { message: "Jane Doe", conversationId: id });
+    r = await handleMessage(d, { message: "512-555-0142", conversationId: id });
+    r = await handleMessage(d, { message: "it can wait", conversationId: id });
+    assert.equal(r.leadStatus, "saved");
+    const lead = (await A.leads.list())[0];
+    assert.equal(lead.address_line1, "123 Main St");
+    assert.equal(lead.address_line2, "Apt 4");
+    assert.equal(lead.preferred_contact, "text");
+    assert.equal(lead.preferred_time, "afternoon");
+  });
+});
+
 describe("validation inside the conversation", () => {
   test("bad phone is re-asked and never saved", async () => {
     const { deps, A } = await setup();
