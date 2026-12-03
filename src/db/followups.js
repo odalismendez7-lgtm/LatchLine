@@ -36,7 +36,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         const params = [now, leadId, B, ...(whereChannel ? [channel] : [])];
         await db.batch([
           { sql: `UPDATE follow_up_consents SET revoked_at = ? WHERE lead_id = ? AND business_id = ? AND revoked_at IS NULL${whereChannel}`, params },
-          { sql: "UPDATE follow_up_jobs SET status='cancelled', updated_at=? WHERE lead_id=? AND business_id=? AND status='queued'", params: [now, leadId, B] },
+          { sql: `UPDATE follow_up_jobs SET status='cancelled', updated_at=? WHERE lead_id=? AND business_id=? AND status='queued'${whereChannel}`, params: [now, leadId, B, ...(whereChannel ? [channel] : [])] },
           { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", params: [newId("aud"), B, "customer", "follow_up_opt_out", leadId, json({ channel }), now] },
         ]);
       });
