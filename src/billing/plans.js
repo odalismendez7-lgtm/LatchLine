@@ -81,3 +81,13 @@ export const USAGE_POLICY = Object.freeze({
   fairUseReviewRequired: true,
   emergencySafetyGatedByPlan: false,
 });
+
+// Safety-critical capabilities are platform guarantees, not subscription features.
+// Callers must consult this before reading plan or business overrides.
+const ALWAYS_ON_SAFETY_FEATURES = new Set(["emergency_safety", "emergency_handoff"]);
+
+export function resolveAlwaysOnFeature(featureKey) {
+  return ALWAYS_ON_SAFETY_FEATURES.has(featureKey)
+    ? Object.freeze({ allowed: true, value: true, source: "platform_safety" })
+    : null;
+}
