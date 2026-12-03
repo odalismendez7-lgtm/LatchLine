@@ -343,8 +343,8 @@ describe("paid website receptionist enforcement", () => {
   test("no subscription means no website AI, no conversation, and no lead capture", async () => {
     const { app, db } = await setup({ mode: "live-ai", now: () => Date.parse("2026-12-03T12:00:00.000Z") });
     const response = await post(app, { message: "What are your hours?", siteKey: KEY_A });
-    assert.equal(response.status, 402);
-    assert.equal((await response.json()).code, "subscription_inactive");
+    assert.equal(response.status, 200);
+    assert.match((await response.json()).reply, /AI assistant is currently paused/i);
     assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 0);
     assert.equal((await db.first("SELECT COUNT(*) n FROM leads")).n, 0);
   });
@@ -361,7 +361,8 @@ describe("paid website receptionist enforcement", () => {
       const { app, db } = await setup({ mode: "live-ai", now: () => Date.parse("2026-12-03T12:00:00.000Z") });
       await addPlanAndSubscription(db, options);
       const response = await post(app, { message: "What are your hours?", siteKey: KEY_A });
-      assert.equal(response.status, 402, JSON.stringify(options));
+      assert.equal(response.status, 200, JSON.stringify(options));
+      assert.match((await response.json()).reply, /AI assistant is currently paused/i);
       assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 0);
     }
   });
