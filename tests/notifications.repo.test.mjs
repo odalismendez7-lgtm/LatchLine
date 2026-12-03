@@ -63,6 +63,17 @@ describe("enqueue", () => {
     const rows = await w.A.notifications.listForLead(leadId);
     assert.deepEqual(rows.map((x) => [x.channel, x.status, x.attempts]), [["email", "queued", 0]]);
   });
+  test("Growth routes normal saved leads to every verified business destination", async () => {
+    await setup();
+    await w.db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, 'growth', 'active', ?, ?, ?)",
+      ["acme-plumbing", "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+    );
+    const { leadId, conversationId } = await w.mkLead(w.A);
+    const r = await w.A.notifications.enqueueForLead({ leadId, conversationId, kind: "new_lead", priority: "normal", now: T0 });
+    assert.equal(r.created, 2);
+    assert.deepEqual((await w.A.notifications.listForLead(leadId)).map((x) => x.channel).sort(), ["email", "sms"]);
+  });
   test("an emergency goes to EVERY verified channel", async () => {
     await setup();
     const { leadId, conversationId } = await w.mkLead(w.A);
