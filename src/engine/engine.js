@@ -63,8 +63,8 @@ const NO_ISSUE_TEXT = "(customer did not describe the problem)";
 const INSTRUCTION_LIKE = /\b(?:ignore (?:all |any |the )?(?:previous|prior|above|earlier)|system prompt|developer message|you are now|act as|pretend (?:to be|you)|jailbreak|disregard)\b|<\/?(?:system|assistant|user)>/i;
 const DONE_INTENT = /\b(?:that'?s (?:all|it)|that is (?:all|it)|just (?:send|pass|record|submit) it|good enough|nothing else|i'?m done)\b/i;
 const followUpConsentPrompt = (channel, spanish = false) => spanish
-  ? "¿Le gustaría recibir un único seguimiento relacionado con este servicio por " + (channel === "sms" ? "mensaje de texto" : "correo electrónico") + "? Responda SÍ o NO. No es publicidad."
-  : "Would you like one service-related follow-up by " + (channel === "sms" ? "text" : "email") + "? Reply YES or NO. This is not marketing.";
+  ? "¿Le gustaría recibir mensajes de seguimiento relacionados con este servicio por " + (channel === "sms" ? "mensaje de texto" : "correo electrónico") + "? Responda SÍ o NO. No es publicidad."
+  : "Would you like service-related follow-up messages by " + (channel === "sms" ? "text" : "email") + "? Reply YES or NO. This is not marketing.";
 
 const initialState = () => ({
   stage: "collecting", slots: {}, awaiting: null, emergency: null, history: [], handoff: false, leadId: null, pendingNotifications: [],
@@ -746,7 +746,7 @@ export async function handleMessage(deps, input) {
           state.followUpConsentPending = false;
           state.followUpConsentHandled = true;
           followUpConsentResponse = true;
-          parts.push(isSpanishMessage(message) ? "Gracias. He registrado su permiso para recibir un seguimiento relacionado con este servicio por " + (channel === "sms" ? "mensaje de texto" : "correo electrónico") + ". No es publicidad. Responda STOP en cualquier momento para cancelar." : `Thanks. I've recorded your permission for a service-related follow-up by ${channel === "sms" ? "text" : "email"}. This is not marketing. Reply STOP at any time to opt out.`);
+          parts.push(isSpanishMessage(message) ? "Gracias. He registrado su permiso para recibir mensajes de seguimiento relacionados con este servicio por " + (channel === "sms" ? "mensaje de texto" : "correo electrónico") + ". No es publicidad. Responda STOP en cualquier momento para cancelar." : `Thanks. I've recorded your permission for service-related follow-up messages by ${channel === "sms" ? "text" : "email"}. This is not marketing. Reply STOP at any time to opt out.`);
         } catch {
           state.followUpConsentPending = false;
           state.followUpConsentHandled = true;
