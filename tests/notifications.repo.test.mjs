@@ -35,6 +35,18 @@ describe("contacts", () => {
     for (const c of [{ channel: "email", address: "nope" }, { channel: "email", address: "a@b.c\r\nBcc: x@y.z" }, { channel: "sms", address: "123" }, { channel: "fax", address: "x" }, { channel: "sms", address: "+44 20 7946 0958" }])
       await assert.rejects(A.notifications.contacts.add(c), (e) => e.code === "invalid_data", JSON.stringify(c));
   });
+  test("routing rules validate and remain private to the owning business", async () => {
+    const { A, B } = await world();
+    const { id } = await A.notifications.contacts.add({ channel: "email", address: "route@acme.example", verified: true });
+    await A.notifications.contacts.setRouting(id, { categories: ["toilet", "leak"], priorities: ["urgent"] });
+    const [own] = await A.notifications.contacts.list();
+    assert.deepEqual(JSON.parse(own.routing_categories_json), ["toilet", "leak"]);
+    assert.deepEqual(JSON.parse(own.routing_priorities_json), ["urgent"]);
+    assert.deepEqual(await B.notifications.contacts.list(), []);
+    await assert.rejects(B.notifications.contacts.setRouting(id, { categories: ["*"], priorities: ["urgent"] }), (e) => e.code === "not_found");
+    await assert.rejects(A.notifications.contacts.setRouting(id, { categories: ["toilet"], priorities: ["emergency"] }), (e) => e.code === "invalid_data");
+    await assert.rejects(A.notifications.contacts.setRouting(id, { categories: [], priorities: ["urgent"] }), (e) => e.code === "invalid_data");
+  });
   test("a business cannot verify, enable, or see another business's contact", async () => {
     const { A, B } = await world();
     const { id } = await A.notifications.contacts.add({ channel: "email", address: "o@acme.example" });
