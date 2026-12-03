@@ -134,7 +134,7 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
         "GET conversations": ["conversations.read"], "GET conversations/:id": ["conversations.read"], "GET handoffs": ["handoffs.read"], "GET notifications": ["notifications.read"],
         "GET settings": ["settings.read"], "PUT settings": ["settings.write"],
         "GET widget": ["settings.read"], "POST widget/origins": ["settings.write"], "DELETE widget/origins": ["settings.write"],
-        "GET contacts": ["contacts.read"], "POST contacts": ["contacts.write"], "DELETE contacts/:id": ["contacts.write"], "PATCH contacts/:id": ["contacts.write"],
+        "GET contacts": ["contacts.read"], "POST contacts": ["contacts.write"], "DELETE contacts/:id": ["contacts.write"], "PATCH contacts/:id": ["contacts.write"], "PUT contacts/:id/routing": ["contacts.write"],
         "POST contacts/:id/send-code": ["contacts.write"], "POST contacts/:id/confirm": ["contacts.write"],
         "GET team": ["team.read"], "POST team/invitations": ["team.write"], "DELETE team/invitations/:id": ["team.write"], "PATCH team/members/:id": ["team.write"], "DELETE team/members/:id": ["team.write"],
         "GET audit": ["audit.read"],
@@ -270,6 +270,19 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
           case "POST contacts": { const r = await C.add(actor, { channel: body.channel, address: body.address }); return r.ok ? out(r, 201) : err(r.code === "duplicate" ? 409 : 400, r.code); }
           case "DELETE contacts/:id": { const r = await C.remove(actor, id); return r.ok ? out(r) : err(404, "Not found"); }
           case "PATCH contacts/:id": { const r = await C.setEnabled(actor, id, body.enabled === true); return r.ok ? out(r) : err(404, "Not found"); }
+          case "PUT contacts/:id/routing": {
+            const paid = await T.subscription.receptionistAccess(new Date(now()).toISOString());
+            if (!paid.allowed) return err(402, "subscription_inactive");
+            const entitlement = await T.entitlements.resolve("staff_routing");
+            if (!entitlement.allowed || entitlement.value !== "advanced") return err(403, "elite_routing_not_included");
+            const contact = await T.notifications.contacts.get(id);
+            if (!contact) return err(404, "Not found");
+            if (!contact.verified_at && !contact.simulated_verified_at) return err(409, "contact_not_verified");
+            try {
+              await T.notifications.contacts.setRouting(id, { categories: body.categories, priorities: body.priorities });
+              return out({ ok: true, contactId: id, categories: body.categories, priorities: body.priorities });
+            } catch (e) { return e?.code === "invalid_data" ? err(400, "invalid_routing_rules") : dbErr(e); }
+          }
           case "POST contacts/:id/send-code": { const r = await C.sendCode(actor, id); return r.ok ? out(r) : err({ not_found: 404, cooldown: 429, daily_limit: 429, send_failed: 502, already_verified: 409 }[r.code] ?? 400, r.code, r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}); }
           case "POST contacts/:id/confirm": { const r = await C.confirmCode(actor, id, body.code); return r.ok ? out(r) : err(r.code === "not_found" ? 404 : 400, r.code, r.attemptsLeft !== undefined ? { attemptsLeft: r.attemptsLeft } : {}); }
         }
