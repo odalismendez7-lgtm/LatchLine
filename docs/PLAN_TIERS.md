@@ -111,7 +111,8 @@ The plan catalogue and entitlement resolver are foundations, not proof that ever
 - [ ] Consent-aware follow-up scheduler, stop-on-reply/opt-out, and delivery receipts.
 - [x] Growth multiple-destination routing to all verified business contacts for normal saved leads (automated repository test added; CI pending).
 - [x] Elite category/urgency routing engine, tenant-scoped contact rules, and all-verified fallback when no rule matches (migration 0015; repository tests added; CI pending).
-- [ ] Owner dashboard/API controls for configuring Elite staff assignments and category/urgency rules.
+- [x] Owner-only API for configuring Elite contact category/urgency rules (verified contact, active paid Elite entitlement, tenant scope, and audit actor checked).
+- [ ] Business dashboard controls to view and edit Elite staff assignments and category/urgency rules.
 - [ ] Tier-specific customization controls and server-side validation.
 - [x] Server-side analytics entitlement enforcement and tier-specific basic/expanded/advanced response shaping (new tests added; CI verification pending).
 - [ ] Reliable staff-routing and follow-up outcome instrumentation for Elite analytics.
