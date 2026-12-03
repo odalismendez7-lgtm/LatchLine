@@ -109,7 +109,7 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
         let routingLevel = "single";
         if (typeof resolveStaffRouting === "function" && priority !== "emergency") {
           try {
-            const entitlement = await resolveStaffRouting();
+            const entitlement = await resolveStaffRouting(now);
             if (entitlement?.allowed && ["single", "multiple", "advanced"].includes(entitlement.value)) routingLevel = entitlement.value;
           } catch { /* fail closed to one verified destination */ }
         }
