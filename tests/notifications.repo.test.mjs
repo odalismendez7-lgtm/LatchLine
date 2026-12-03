@@ -85,6 +85,27 @@ describe("enqueue", () => {
     assert.equal(r.created, 2);
     assert.deepEqual((await w.A.notifications.listForLead(leadId)).map((x) => x.channel).sort(), ["email", "sms"]);
   });
+  test("Elite routes by service category and urgency, with an all-verified fallback", async () => {
+    await setup();
+    await w.db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, 'elite', 'active', ?, ?, ?)",
+      ["acme-plumbing", "2026-11-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z", "2026-11-18T00:00:00.000Z"]
+    );
+    const contacts = await w.A.notifications.contacts.list();
+    await w.A.notifications.contacts.setRouting(contacts.find((c) => c.channel === "email").id, {
+      categories: ["toilet"], priorities: ["urgent"],
+    });
+    await w.A.notifications.contacts.setRouting(contacts.find((c) => c.channel === "sms").id, {
+      categories: ["leak"], priorities: ["normal"],
+    });
+    const targeted = await w.mkLead(w.A, "+15125550188", { issueCategory: "toilet", urgency: "now" });
+    await w.A.notifications.enqueueForLead({ ...targeted, kind: "new_lead", priority: "urgent", now: T0 });
+    assert.deepEqual((await w.A.notifications.listForLead(targeted.leadId)).map((x) => x.channel), ["email"]);
+
+    const unmatched = await w.mkLead(w.A, "+15125550189", { issueCategory: "shower", urgency: "now" });
+    await w.A.notifications.enqueueForLead({ ...unmatched, kind: "new_lead", priority: "urgent", now: T0 });
+    assert.deepEqual((await w.A.notifications.listForLead(unmatched.leadId)).map((x) => x.channel).sort(), ["email", "sms"]);
+  });
   test("an emergency goes to EVERY verified channel", async () => {
     await setup();
     const { leadId, conversationId } = await w.mkLead(w.A);
