@@ -33,7 +33,7 @@ import { VARIANTS, MAX_CONTACT_REVISIONS } from "../db/notifications.js";
 import { wantsHuman } from "./handoff.js";
 import { analyze, fingerprint } from "./signals.js";
 import { redact } from "../util/redact.js";
-import { pick, promptsFor, retriesFor, whyFor, SAY } from "./phrases.js";
+import { pick, promptsFor, retriesFor, whyFor, SAY, isSpanishMessage } from "./phrases.js";
 
 export const MAX_MESSAGES_PER_CONVERSATION = 60;
 const HISTORY_TURNS = 4;
@@ -192,6 +192,20 @@ export async function handleMessage(deps, input) {
   let tenant, conv = null, dbOk = true;
   try {
     tenant = forBusiness(db, businessId);
+    if (enforceTierEntitlements && !safety.emergency && isSpanishMessage(message)) {
+      const languageEntitlement = await tenant.entitlements.resolve("languages");
+      if (!languageEntitlement.allowed || !Array.isArray(languageEntitlement.value) || !languageEntitlement.value.includes("es")) {
+        return {
+          ok: true,
+          reply: "This website assistant currently supports English only on this plan. Please call the business directly for help.",
+          conversationId: null,
+          urgent: false,
+          leadStatus: "not_saved",
+          persisted: false,
+          degraded: { database: false, ai: false },
+        };
+      }
+    }
     if (typeof input.conversationId === "string") conv = await tenant.conversations.get(input.conversationId);
     if (!conv) conv = await tenant.conversations.create();
   } catch {
