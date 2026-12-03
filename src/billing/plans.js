@@ -81,7 +81,7 @@ export const PLAN_FEATURE_DEFINITIONS = Object.freeze({
   }),
   staff_routing: Object.freeze({
     single: "Route a saved lead to one configured business destination.",
-    multiple: "Route a saved lead to multiple configured staff destinations.",
+    multiple: "Route a saved lead to all configured, verified business contact destinations.",
     advanced: "Route by service category and urgency to configured staff destinations, with a safe fallback.",
   }),
   analytics: Object.freeze({
