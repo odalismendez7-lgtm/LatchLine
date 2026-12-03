@@ -84,6 +84,15 @@ export function platformRepo(db) {
 
 // ---------- tenant level ----------
 
+// Tier values may be booleans (feature switches), non-empty strings
+// (capability levels), or non-empty arrays (e.g. supported languages).
+// Explicit false/null/empty values remain disabled.
+const isEntitlementEnabled = (value) =>
+  value === true
+  || (typeof value === "string" && value.length > 0)
+  || (Array.isArray(value) && value.length > 0)
+  || (value !== null && typeof value === "object" && !Array.isArray(value) && value.enabled === true);
+
 const shapeLead = (r) => ({ ...r, emergency: !!r.emergency, emergency_categories: parse(r.emergency_categories, []), contact_missing: !r.phone && !r.email });
 
 export function forBusiness(db, businessId) {
@@ -335,14 +344,19 @@ export function forBusiness(db, businessId) {
         const row = await db.first(
           "SELECT s.status, pe.value_json FROM business_subscriptions s LEFT JOIN plan_entitlements pe ON pe.plan_id = s.plan_id AND pe.feature_key = ? JOIN plans p ON p.id = s.plan_id AND p.active = 1 WHERE s.business_id = ?",
           [featureKey, B]);
+        // An override can customize an entitled account, but it cannot resurrect
+        // a missing/cancelled subscription or an inactive plan.
+        if (!row || !["trial", "active"].includes(row.status)) {
+          return { allowed: false, value: null, source: "default_deny" };
+        }
         const override = await db.first("SELECT value_json FROM business_entitlement_overrides WHERE business_id = ? AND feature_key = ?", [B, featureKey]);
         if (override) {
           const value = parse(override.value_json, null);
-          return { allowed: value === true || (value && typeof value === "object" && value.enabled === true), value, source: "business_override" };
+          return { allowed: isEntitlementEnabled(value), value, source: "business_override" };
         }
-        if (!row || !["trial", "active"].includes(row.status) || row.value_json == null) return { allowed: false, value: null, source: "default_deny" };
+        if (row.value_json == null) return { allowed: false, value: null, source: "default_deny" };
         const value = parse(row.value_json, null);
-        return { allowed: value === true || (value && typeof value === "object" && value.enabled === true), value, source: "plan" };
+        return { allowed: isEntitlementEnabled(value), value, source: "plan" };
       });
     },
     usageEventStatementAfterChange(metricKey, periodStart, amount, eventId, createdAt = nowIso()) {
