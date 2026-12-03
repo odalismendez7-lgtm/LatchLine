@@ -99,6 +99,9 @@ test("analytics is paid and each plan receives only its contracted analytics det
     [u.bizId, planId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
   );
   await assign("essential");
+  await w.db.run("UPDATE business_subscriptions SET period_end = '2026-12-02T23:59:59.000Z' WHERE business_id = ?", [u.bizId]);
+  assert.equal((await A.get("/analytics" + query)).status, 402, "an expired billing period must not expose analytics");
+  await w.db.run("UPDATE business_subscriptions SET period_end = '2027-01-01T00:00:00.000Z' WHERE business_id = ?", [u.bizId]);
   const essential = await A.get("/analytics" + query);
   assert.equal(essential.status, 200, essential.text);
   assert.equal(essential.data.analytics.tier, "basic");
