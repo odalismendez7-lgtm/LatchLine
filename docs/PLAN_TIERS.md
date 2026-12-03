@@ -1,6 +1,6 @@
 # LATCHLINE subscription tiers
 
-Status: **defined and seeded as inactive commercial infrastructure; not ready to sell**.
+Status: **defined and seeded; no businesses are assigned and the tiers are not ready to sell**.
 
 This document is the product and engineering contract for the three proposed plumbing-business tiers. Prices are monthly and provisional until measured AI, messaging, hosting, and support costs are known.
 
@@ -27,7 +27,11 @@ All tiers use the same core AI engine, emergency rules, privacy controls, and sa
 - **Basic follow-up:** one configurable follow-up after a lead has been successfully saved.
 - **Expanded follow-up:** multiple configurable follow-up steps with business-approved timing.
 - **Advanced follow-up:** conditional paths based on service category and lead status, and stop-on-reply behavior.
+
+All customer follow-up must use a contact method the customer supplied for this request, respect applicable consent and opt-out requirements, stop after a reply or opt-out, and never imply that a message was sent unless the provider confirms delivery. Follow-up is not permission to send marketing.
 - **Single routing:** one configured business destination.
+
+Staff routing destinations are configured by the business and remain private to that tenant. Routing failures must be surfaced honestly and must not silently discard an emergency.
 - **Multiple routing:** multiple configured staff destinations.
 - **Advanced routing:** route by service category and urgency to configured staff destinations, with a safe fallback.
 - **Basic analytics:** lead totals, current statuses, and a simple date-range view.
