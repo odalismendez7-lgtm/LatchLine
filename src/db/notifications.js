@@ -70,13 +70,18 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
         throw new DbError("invalid_data", "routing requires valid categories and normal/urgent priorities");
       }
       return guard(async () => {
-        const r = await db.run(
-          "UPDATE business_contacts SET routing_categories_json = ?, routing_priorities_json = ? WHERE id = ? AND business_id = ?",
-          [json([...new Set(categories)]), json([...new Set(priorities)]), id, B]
-        );
-        if (r.changes !== 1) throw new DbError("not_found", "contact not found for this business");
-        await db.run("INSERT INTO audit_log (id, business_id, actor, action, target, detail, created_at) VALUES (?,?,?,?,?,?,?)",
-          [newId("aud"), B, typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", "contact_routing_updated", id, json({ categories: [...new Set(categories)], priorities: [...new Set(priorities)] }), nowIso()]);
+        const now = nowIso();
+        const res = await db.batch([
+          {
+            sql: "UPDATE business_contacts SET routing_categories_json = ?, routing_priorities_json = ? WHERE id = ? AND business_id = ?",
+            params: [json([...new Set(categories)]), json([...new Set(priorities)]), id, B],
+          },
+          {
+            sql: "INSERT INTO audit_log (id, business_id, actor, action, target, detail, created_at) VALUES (?,?,?,?,?,?,?)",
+            params: [newId("aud"), B, typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", "contact_routing_updated", id, json({ categories: [...new Set(categories)], priorities: [...new Set(priorities)] }), now],
+          },
+        ]);
+        if (res[0].changes !== 1) throw new DbError("not_found", "contact not found for this business");
       });
     },
     async get(id) {
