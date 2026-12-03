@@ -375,6 +375,22 @@ describe("paid website receptionist enforcement", () => {
     assert.equal(response.status, 200);
     assert.match((await response.json()).reply, /Acme hours/);
     assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 1);
+    // A's paid subscription never grants access to B's website.
+    const otherTenant = await post(app, { message: "What are your hours?", siteKey: KEY_B }, { origin: B_ORIGIN });
+    assert.match((await otherTenant.json()).reply, /AI assistant is currently paused/i);
+    assert.equal((await db.first("SELECT COUNT(*) n FROM conversations WHERE business_id = 'bravo-plumbing'")).n, 0);
+  });
+
+  test("a paused account resumes only after its subscription is marked active for a new paid period", async () => {
+    const { app, db } = await setup({ mode: "live-ai", now: () => Date.parse("2026-12-03T12:00:00.000Z") });
+    await addPlanAndSubscription(db, { status: "paused" });
+    const paused = await post(app, { message: "What are your hours?", siteKey: KEY_A });
+    assert.match((await paused.json()).reply, /AI assistant is currently paused/i);
+    await db.run(
+      "UPDATE business_subscriptions SET status = 'active', period_start = ?, period_end = ?, updated_at = ? WHERE business_id = ?",
+      ["2026-12-03T12:00:00.000Z", "2027-01-03T12:00:00.000Z", "2026-12-03T12:00:00.000Z", "acme-plumbing"]);
+    const resumed = await post(app, { message: "What are your hours?", siteKey: KEY_A });
+    assert.match((await resumed.json()).reply, /Acme hours/);
   });
 
   test("emergency safety guidance remains available while unpaid without running the receptionist", async () => {
