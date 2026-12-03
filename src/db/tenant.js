@@ -6,6 +6,7 @@
 // composite foreign keys (migrations/0001_init.sql). Two layers, both tested.
 
 import { DbError } from "./errors.js";
+import { resolveAlwaysOnFeature } from "../billing/plans.js";
 import { nowIso, newId, json, parse, guard, CONTACT_MISSING } from "./util.js";
 import { notificationsRepo, CONFIRMATION_WINDOW_MS } from "./notifications.js";
 import { membersRepo } from "./members.js";
@@ -326,6 +327,10 @@ export function forBusiness(db, businessId) {
   const entitlements = Object.freeze({
     async resolve(featureKey) {
       if (typeof featureKey !== "string" || !/^[a-z][a-z0-9_.-]{0,99}$/.test(featureKey)) return { allowed: false, value: null, source: "invalid" };
+      // Emergency safety and handoff cannot be disabled by an inactive plan,
+      // a missing entitlement row, or a business-level override.
+      const safety = resolveAlwaysOnFeature(featureKey);
+      if (safety) return safety;
       return guard(async () => {
         const row = await db.first(
           "SELECT s.status, pe.value_json FROM business_subscriptions s LEFT JOIN plan_entitlements pe ON pe.plan_id = s.plan_id AND pe.feature_key = ? JOIN plans p ON p.id = s.plan_id AND p.active = 1 WHERE s.business_id = ?",
