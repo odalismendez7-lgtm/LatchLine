@@ -438,5 +438,10 @@ export function forBusiness(db, businessId) {
     },
   });
 
-  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), entitlements, subscription, notifications: notificationsRepo(db, B, leads), members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
+  const notifications = notificationsRepo(db, B, leads, async () => {
+    const paid = await subscription.receptionistAccess();
+    if (!paid.allowed) return { allowed: false, value: null };
+    return entitlements.resolve("staff_routing");
+  });
+  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), entitlements, subscription, notifications, members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
 }
