@@ -109,7 +109,8 @@ The plan catalogue and entitlement resolver are foundations, not proof that ever
 - [x] Server-side language entitlement enforcement: Essential blocks Spanish intake before conversation persistence; Growth/Elite permit Spanish (automated tests added).
 - [ ] Native-speaker Spanish quality review across ordinary, emergency, and failure conversations.
 - [ ] Consent-aware follow-up scheduler, stop-on-reply/opt-out, and delivery receipts.
-- [ ] Multiple and conditional staff-routing execution with safe fallback.
+- [x] Growth multiple-destination routing to all verified business contacts for normal saved leads (automated repository test added; CI pending).
+- [ ] Elite category/urgency-based staff routing rules, configurable staff assignments, and safe fallback.
 - [ ] Tier-specific customization controls and server-side validation.
 - [x] Server-side analytics entitlement enforcement and tier-specific basic/expanded/advanced response shaping (new tests added; CI verification pending).
 - [ ] Reliable staff-routing and follow-up outcome instrumentation for Elite analytics.
