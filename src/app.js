@@ -311,7 +311,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           try {
           const kb = await loadKnowledge(business.id);
           const result = await handleMessage(
-            { db, businessId: business.id, kb, router, pack: PACKS[business.industry] ?? plumbingPack, showMockReplies },
+            { db, businessId: business.id, kb, router, pack: PACKS[business.industry] ?? plumbingPack, showMockReplies, enforceTierEntitlements: mode === "live-ai" },
             { message: normalized.value, conversationId }
           );
           if (result.notificationsQueued) kick(ctx);
