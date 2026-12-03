@@ -78,7 +78,24 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
     busy: "This chat is very busy right now, so this message was not saved and nothing was sent to the business.",
     toolong: "That message was too long, so it was not saved and nothing was sent to the business. Please send a shorter message.",
     unavailable: "The system is having trouble right now, so this message was not saved and nothing was sent to the business.",
+    // Reasons where the first attempt may or may not have been saved: never claim "not saved" there.
+    inprogress: "This message is still being processed, so it is not confirmed as saved yet. If you do not see a confirmation shortly, please send it again or call the business.",
+    uncertain: "Something went wrong while handling this message, so it may not have been saved or sent to the business. Please call the business directly or send it again.",
+    conflict: "This message could not be confirmed as saved and nothing is confirmed as sent to the business. Please send it again or call the business.",
+    badid: "This message was not saved and nothing was sent to the business. Please send it again or call the business.",
   };
+  const NOT_SAVED_ES = {
+    rate: "Está enviando mensajes demasiado rápido, así que este mensaje no se guardó y no se envió nada al negocio.",
+    busy: "Este chat está muy ocupado en este momento, así que este mensaje no se guardó y no se envió nada al negocio.",
+    toolong: "Ese mensaje era demasiado largo, así que no se guardó y no se envió nada al negocio. Envíe un mensaje más corto.",
+    unavailable: "El sistema tiene problemas en este momento, así que este mensaje no se guardó y no se envió nada al negocio.",
+    inprogress: "Este mensaje todavía se está procesando, así que aún no está confirmado como guardado. Si no ve una confirmación pronto, envíelo de nuevo o llame al negocio.",
+    uncertain: "Algo falló al procesar este mensaje, así que es posible que no se haya guardado ni enviado al negocio. Llame al negocio directamente o envíelo de nuevo.",
+    conflict: "No se pudo confirmar que este mensaje se guardó y no hay confirmación de que se envió al negocio. Envíelo de nuevo o llame al negocio.",
+    badid: "Este mensaje no se guardó y no se envió nada al negocio. Envíelo de nuevo o llame al negocio.",
+  };
+  const recentCounts = new Map();
+  const COUNTED = new Set(["rate", "busy", "toolong", "unavailable", "badid"]); // definitely nothing saved
 
   async function safetyOnlyReply(request, reason = "rate") {
     try {
@@ -94,13 +111,19 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
       const safety = detectEmergency(text, { pack: plumbingPack });
       if (!safety.emergency) return null;
       // Tell the business it happened (a count only). Best effort: only for a registered site and origin, never blocks the reply.
-      try {
+      // Bounded cost: at most one count per site key every 2 s per server instance (the count is a lower bound), so a
+      // flood of emergency-looking messages cannot turn this path into a database write per request.
+      const nowMs = now(), siteKey = String(body?.siteKey ?? "").slice(0, 64);
+      if (recentCounts.size > 500) recentCounts.clear();
+      const throttled = nowMs - (recentCounts.get(siteKey) ?? -Infinity) < 2000;
+      if (!throttled) recentCounts.set(siteKey, nowMs);
+      if (COUNTED.has(reason) && !throttled) try {
         const b = await platform.businessBySiteKey(body?.siteKey);
         const o = request.headers.get("Origin") || "";
         if (b && b.status === "active" && o && b.origins.includes(o)) await forBusiness(db, b.id).dashboard.recordEmergencyRejection(now());
       } catch { /* the customer's safety reply matters more than the counter */ }
       return {
-        reply: `${composeSafetyReply(safety, { leadSystemConnected: false })}\n\n${NOT_SAVED[reason] ?? NOT_SAVED.unavailable}`,
+        reply: `${composeSafetyReply(safety, { leadSystemConnected: false })}\n\n${((safety.language === "es" ? NOT_SAVED_ES : NOT_SAVED)[reason]) ?? NOT_SAVED.uncertain}`,
         conversationId: null, urgent: true, leadStatus: "not_saved", persisted: false, rateLimited: reason === "rate", notSavedReason: reason,
         degraded: { database: false, ai: false }, mode,
       };
@@ -238,7 +261,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           let dedupClaimToken = null;
           const conversationId = typeof body.conversationId === "string" ? body.conversationId.slice(0, 80) : null;
           if (requestKey) {
-            if (!/^[A-Za-z0-9._:-]{8,128}$/.test(requestKey)) return json({ error: "Invalid idempotency key" }, 400, origin);
+            if (!/^[A-Za-z0-9._:-]{8,128}$/.test(requestKey)) return (await safetyFallback("badid", origin)) ?? json({ error: "Invalid idempotency key" }, 400, origin);
             // A key identifies one exact logical request. Reusing it with edited content
             // must not silently replay a response belonging to a different message.
             const requestFingerprint = await hashKey(salt, "chat-request", JSON.stringify({ message: normalized.value, conversationId }));
@@ -250,14 +273,14 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
             const claim = await db.run("INSERT OR IGNORE INTO chat_request_dedup (business_id, request_key, payload_hash, status, created_at, updated_at, claim_token) VALUES (?,?,?, 'processing', ?, ?, ?)", [business.id, requestKey, requestFingerprint, t, t, claimToken]);
             const record = await db.first("SELECT status, payload_hash, response_json, updated_at FROM chat_request_dedup WHERE business_id = ? AND request_key = ?", [business.id, requestKey]);
             if (!record) throw new Error("Dedup claim missing");
-            if (record.payload_hash !== requestFingerprint) return json({ error: "Idempotency key was already used for a different request", code: "idempotency_key_conflict" }, 409, origin);
+            if (record.payload_hash !== requestFingerprint) return (await safetyFallback("conflict", origin)) ?? json({ error: "Idempotency key was already used for a different request", code: "idempotency_key_conflict" }, 409, origin);
             if (record.status === "completed" && record.response_json) return json(JSON.parse(record.response_json), 200, origin);
             if (record.status === "processing" && !claim.changes) {
               // Audit fix: a claim abandoned by a crashed or failed request must not block the customer's retry forever.
               // A claim older than DEDUP_STALE_MS is taken over atomically (compare-and-set on its updated_at).
               const stale = Number.isFinite(Date.parse(record.updated_at)) && Date.parse(t) - Date.parse(record.updated_at) > DEDUP_STALE_MS;
               const took = stale ? await db.run("UPDATE chat_request_dedup SET updated_at = ?, claim_token = ? WHERE business_id = ? AND request_key = ? AND status = 'processing' AND updated_at = ?", [t, claimToken, business.id, requestKey, record.updated_at]) : { changes: 0 };
-              if (took.changes !== 1) return json({ error: "Request already processing", retryable: true }, 409, origin);
+              if (took.changes !== 1) return (await safetyFallback("inprogress", origin)) ?? json({ error: "Request already processing", retryable: true }, 409, origin);
             }
             dedupClaimed = true;
           }
@@ -296,7 +319,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
           } catch (e) {
             // Anything unexpected (limiter store, database, engine): a person describing an emergency still gets the safety guidance.
             // No private data is in that reply, so when the origin cannot be verified (the database may be the thing that failed) it is readable from any site.
-            const f = await safetyFallback("unavailable", (await originKnown(request.headers.get("Origin") || "")) ? request.headers.get("Origin") : "*");
+            const f = await safetyFallback("uncertain", (await originKnown(request.headers.get("Origin") || "")) ? request.headers.get("Origin") : "*");
             if (f) return f;
             throw e;
           }

@@ -7,7 +7,7 @@
 
 import { DbError } from "./errors.js";
 import { nowIso, newId, json, parse, guard, CONTACT_MISSING } from "./util.js";
-import { notificationsRepo } from "./notifications.js";
+import { notificationsRepo, CONFIRMATION_WINDOW_MS } from "./notifications.js";
 import { membersRepo } from "./members.js";
 import { contactVerifyRepo } from "./contactVerify.js";
 import { dashboardRepo } from "./dashboard.js";
@@ -68,10 +68,14 @@ export function platformRepo(db) {
     // Dispatcher entry point: which businesses have notifications ready to send.
     // Returns ids only; all further access goes through forBusiness(db, id).
     async businessesWithDueNotifications(nowIsoString = nowIso(), limit = 50) {
+      // Real work first (queued or lease-expired, oldest first); businesses that only have "sent, waiting for a delivery
+      // report" come after, and only while the report is still plausible (CONFIRMATION_WINDOW_MS), so an email provider that
+      // never reports delivery cannot occupy the limited slots forever.
+      const since = new Date(new Date(nowIsoString).getTime() - CONFIRMATION_WINDOW_MS).toISOString();
       return guard(async () => (await db.all(
-        `SELECT DISTINCT business_id FROM notifications
-          WHERE (status = 'queued' AND next_attempt_at <= ?) OR (status = 'sending' AND lease_until < ?) OR status = 'sent'
-          LIMIT ?`, [nowIsoString, nowIsoString, Math.min(Math.max(1, limit | 0), 200)])).map((r) => r.business_id));
+        `SELECT business_id, MIN(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_only, MIN(COALESCE(next_attempt_at, lease_until, sent_at)) AS due FROM notifications
+          WHERE (status = 'queued' AND next_attempt_at <= ?) OR (status = 'sending' AND lease_until < ?) OR (status = 'sent' AND sent_at >= ?)
+          GROUP BY business_id ORDER BY sent_only, due LIMIT ?`, [nowIsoString, nowIsoString, since, Math.min(Math.max(1, limit | 0), 200)])).map((r) => r.business_id));
     },
     async ping() { return guard(() => db.ping()); },
   });

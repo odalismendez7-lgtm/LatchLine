@@ -10,6 +10,8 @@
 //   - Errors are stored as short codes, never customer text or provider bodies.
 
 import { DbError } from "./errors.js";
+
+export const CONFIRMATION_WINDOW_MS = 48 * 3600 * 1000; // how long we keep asking a provider whether a "sent" message was delivered
 import { nowIso, newId, json, parse, guard } from "./util.js";
 import { normalizeEmail, normalizePhone } from "../validation/normalize.js";
 
@@ -205,8 +207,9 @@ export function notificationsRepo(db, B, leadsRepo) {
       });
     },
 
-    async awaitingConfirmation(limit = 20) {
-      return guard(() => db.all("SELECT * FROM notifications WHERE business_id = ? AND status = 'sent' AND provider_message_id IS NOT NULL ORDER BY priority_rank, sent_at LIMIT ?", [B, Math.min(Math.max(1, limit | 0), 100)]));
+    async awaitingConfirmation(limit = 20, now = nowIso()) {
+      const since = new Date(new Date(now).getTime() - CONFIRMATION_WINDOW_MS).toISOString();
+      return guard(() => db.all("SELECT * FROM notifications WHERE business_id = ? AND status = 'sent' AND provider_message_id IS NOT NULL AND sent_at >= ? ORDER BY priority_rank, sent_at LIMIT ?", [B, since, Math.min(Math.max(1, limit | 0), 100)]));
     },
 
     async get(id) {

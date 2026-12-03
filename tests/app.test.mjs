@@ -268,7 +268,9 @@ describe("chat request idempotency", () => {
     const key = "same-key-different-payload";
     const first = await post(app, { message: "my kitchen faucet keeps dripping", siteKey: KEY_A }, { idempotencyKey: key });
     assert.equal(first.status, 200);
-    const changed = await post(app, { message: "my toilet is overflowing", siteKey: KEY_A }, { idempotencyKey: key });
+    const changed = await post(app, { message: "my bathroom sink drain is slow", siteKey: KEY_A }, { idempotencyKey: key });
+    // (content changed to a non-emergency one on purpose: an emergency message with a reused key now gets safety
+    // guidance instead of a bare 409, see tests/audit.emergencyfallback.test.mjs)
     assert.equal(changed.status, 409);
     assert.equal((await changed.json()).code, "idempotency_key_conflict");
     assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 1);

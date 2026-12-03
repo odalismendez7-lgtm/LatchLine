@@ -19,3 +19,14 @@ Migration 0009 creates plans, plan entitlement JSON values, business subscriptio
 3. Analytics API/UI, factual metrics with explicit period.
 4. Tests for isolation, overrides, unknown keys, usage, periods and metric accuracy.
 5. Passing CI with recorded results.
+
+
+## Founder pricing direction (provisional; 2026-12-03)
+
+The founder's current target is three monthly service tiers:
+
+- Entry tier: **$100/month**
+- Middle tier: **$150/month**
+- Top tier: **$200/month**
+
+These are target price points, not activated prices or finalized feature promises. Tier names, included usage, limits, overages, support levels, and provider/model costs still require validation and explicit founder approval. Keep all amounts display-only until unit economics and entitlement mapping are reviewed. Do not seed/assign plans, enforce limits, connect billing, or charge customers from this note.
