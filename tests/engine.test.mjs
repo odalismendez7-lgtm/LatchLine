@@ -179,12 +179,15 @@ describe("paid lead-capture tier enforcement", () => {
     const d = deps("acme-plumbing", { enforceTierEntitlements: true });
     let r = await handleMessage(d, { message: "my toilet is leaking, service address is 123 Main St, Apt 4, Bronx, NY 10467" });
     const id = r.conversationId;
-    r = await handleMessage(d, { message: "Jane Doe", conversationId: id });
+    assert.match(r.reply, /phone|number/i, "Essential should move directly to the contact method");
+    assert.doesNotMatch(r.reply, /first and last name|street address|ZIP/i);
     r = await handleMessage(d, { message: "512-555-0142", conversationId: id });
     r = await handleMessage(d, { message: "it can wait", conversationId: id });
     assert.equal(r.leadStatus, "saved");
     assert.doesNotMatch(r.reply, /street address/i);
     const lead = (await A.leads.list())[0];
+    assert.equal(lead.name, null);
+    assert.equal(lead.zip, null);
     assert.equal(lead.address_line1, null);
     assert.equal(lead.address_line2, null);
     const preference = await db.first("SELECT preferred_contact, preferred_time FROM leads WHERE business_id = ?", ["acme-plumbing"]);
