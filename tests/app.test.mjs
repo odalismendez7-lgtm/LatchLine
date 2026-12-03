@@ -328,3 +328,62 @@ describe("chat request idempotency", () => {
     }
   });
 });
+
+
+describe("paid website receptionist enforcement", () => {
+  async function addPlanAndSubscription(db, { status = "active", planActive = 1, periodStart = "2026-12-01T00:00:00.000Z", periodEnd = "2027-01-01T00:00:00.000Z" } = {}) {
+    await db.run(
+      "INSERT INTO plans (id, name, display_price_cents, currency, active, created_at) VALUES (?,?,?,?,?,?)",
+      ["paid-plan", "Paid Plan", 10000, "USD", planActive, "2026-12-01T00:00:00.000Z"]);
+    await db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?,?,?,?,?,?)",
+      ["acme-plumbing", "paid-plan", status, periodStart, periodEnd, "2026-12-01T00:00:00.000Z"]);
+  }
+
+  test("no subscription means no website AI, no conversation, and no lead capture", async () => {
+    const { app, db } = await setup({ mode: "live-ai", now: () => Date.parse("2026-12-03T12:00:00.000Z") });
+    const response = await post(app, { message: "What are your hours?", siteKey: KEY_A });
+    assert.equal(response.status, 402);
+    assert.equal((await response.json()).code, "subscription_inactive");
+    assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 0);
+    assert.equal((await db.first("SELECT COUNT(*) n FROM leads")).n, 0);
+  });
+
+  test("trial, paused, cancelled, inactive-plan, and expired subscriptions all pause the AI", async () => {
+    for (const options of [
+      { status: "trial" },
+      { status: "paused" },
+      { status: "cancelled" },
+      { status: "active", planActive: 0 },
+      { status: "active", periodEnd: "2026-12-03T11:59:59.000Z" },
+      { status: "active", periodStart: "2026-12-03T12:00:01.000Z" },
+    ]) {
+      const { app, db } = await setup({ mode: "live-ai", now: () => Date.parse("2026-12-03T12:00:00.000Z") });
+      await addPlanAndSubscription(db, options);
+      const response = await post(app, { message: "What are your hours?", siteKey: KEY_A });
+      assert.equal(response.status, 402, JSON.stringify(options));
+      assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 0);
+    }
+  });
+
+  test("paid active subscription allows the receptionist", async () => {
+    const { app, db } = await setup({ mode: "live-ai", now: () => Date.parse("2026-12-03T12:00:00.000Z") });
+    await addPlanAndSubscription(db);
+    const response = await post(app, { message: "What are your hours?", siteKey: KEY_A });
+    assert.equal(response.status, 200);
+    assert.match((await response.json()).reply, /Acme hours/);
+    assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 1);
+  });
+
+  test("emergency safety guidance remains available while unpaid without running the receptionist", async () => {
+    const { app, db } = await setup({ mode: "live-ai", now: () => Date.parse("2026-12-03T12:00:00.000Z") });
+    const response = await post(app, { message: "I smell gas in my kitchen", siteKey: KEY_A });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.urgent, true);
+    assert.match(body.reply, /911|leave/i);
+    assert.match(body.reply, /AI assistant is currently paused/i);
+    assert.equal(body.persisted, false);
+    assert.equal((await db.first("SELECT COUNT(*) n FROM conversations")).n, 0);
+  });
+});
