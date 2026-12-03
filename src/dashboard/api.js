@@ -170,7 +170,36 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
         case "GET privacy/export": { const bundle = await T.dashboard.exportPrivacyBundle(); await T.dashboard.recordExport(actor, bundle.leads.length); return out({ exportedAt: new Date(now()).toISOString(), data: bundle }); }
         case "POST privacy/retention-run": { const cutoff = retentionCutoff12Months(now()); const result = await T.dashboard.expireCustomerData(actor, cutoff, 100); return out({ ok: true, cutoff, ...result }); }
         case "GET overview": return out({ role, overview: { ...(await T.dashboard.overview()), emergencyRejections24h: await T.dashboard.recentEmergencyRejections(now()) }, notificationsNeedingAttention: can(role, "notifications.read") ? (await T.notifications.needsAttention({ now: new Date(now()).toISOString() })).length : undefined });
-        case "GET analytics": { try { const from = q.get("from"), to = q.get("to"); return out({ analytics: await T.dashboard.analytics({ from, to }) }); } catch (e) { return e?.code === "invalid_data" ? err(400, "A valid date range of up to 366 days is required") : dbErr(e); } }
+        case "GET analytics": {
+          // Analytics is a paid tier capability. Check the same strict billing
+          // window as the website receptionist before exposing any tier data.
+          const paid = await T.subscription.receptionistAccess(new Date(now()).toISOString());
+          if (!paid.allowed) return err(402, "subscription_inactive");
+          const entitlement = await T.entitlements.resolve("analytics");
+          if (!entitlement.allowed || !["basic", "expanded", "advanced"].includes(entitlement.value)) {
+            return err(403, "analytics_not_included");
+          }
+          try {
+            const from = q.get("from"), to = q.get("to");
+            const full = await T.dashboard.analytics({ from, to });
+            const analytics = {
+              range: full.range,
+              tier: entitlement.value,
+              sampleSize: full.sampleSize,
+              statuses: full.statuses,
+              methodology: full.methodology,
+            };
+            if (entitlement.value === "expanded" || entitlement.value === "advanced") {
+              analytics.emergencyCount = full.emergencyCount;
+              analytics.daily = full.daily;
+              analytics.categories = full.categories;
+            }
+            if (entitlement.value === "advanced") analytics.outcomes = full.outcomes;
+            return out({ analytics });
+          } catch (e) {
+            return e?.code === "invalid_data" ? err(400, "A valid date range of up to 366 days is required") : dbErr(e);
+          }
+        }
         case "GET widget": {
           const settings = await platform.widgetSettingsForBusiness(bizId);
           return settings ? out({ siteKey: settings.siteKey, origins: settings.origins }) : err(404, "Not found");
