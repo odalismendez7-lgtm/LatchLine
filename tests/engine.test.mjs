@@ -178,7 +178,7 @@ describe("follow-up consent in the website chat", () => {
     r = await handleMessage(d, { message: "512-555-0142", conversationId });
     r = await handleMessage(d, { message: "it can wait", conversationId });
     assert.equal(r.leadStatus, "saved");
-    assert.match(r.reply, /service-related follow-up by text/i);
+    assert.match(r.reply, /service-related follow-up messages by text/i);
     const lead = (await A.leads.list())[0];
     assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 0);
 
