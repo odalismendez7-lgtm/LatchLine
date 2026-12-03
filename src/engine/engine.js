@@ -62,6 +62,9 @@ const MAX_ASKS = { issue: 3, name: 3, phone: 4, zip: 3, address: 3, urgency: 3 }
 const NO_ISSUE_TEXT = "(customer did not describe the problem)";
 const INSTRUCTION_LIKE = /\b(?:ignore (?:all |any |the )?(?:previous|prior|above|earlier)|system prompt|developer message|you are now|act as|pretend (?:to be|you)|jailbreak|disregard)\b|<\/?(?:system|assistant|user)>/i;
 const DONE_INTENT = /\b(?:that'?s (?:all|it)|that is (?:all|it)|just (?:send|pass|record|submit) it|good enough|nothing else|i'?m done)\b/i;
+const followUpConsentPrompt = (channel, spanish = false) => spanish
+  ? "¿Le gustaría recibir un único seguimiento relacionado con este servicio por " + (channel === "sms" ? "mensaje de texto" : "correo electrónico") + "? Responda SÍ o NO. No es publicidad."
+  : "Would you like one service-related follow-up by " + (channel === "sms" ? "text" : "email") + "? Reply YES or NO. This is not marketing.";
 
 const initialState = () => ({
   stage: "collecting", slots: {}, awaiting: null, emergency: null, history: [], handoff: false, leadId: null, pendingNotifications: [],
@@ -695,7 +698,7 @@ export async function handleMessage(deps, input) {
         await queue(saved.kind === "saved" ? "new_lead" : "repeat_contact");
         if (state.handoff) await queue("human_requested");
         parts.push(state.emergency ? TEXT.recordedEmergency : TEXT.recorded);
-        if (state.followUpConsentPending && !state.emergency) parts.push(`Would you like one service-related follow-up by ${state.followUpConsentChannel === "sms" ? "text" : "email"}? Reply YES or NO. This is not marketing.`);
+        if (state.followUpConsentPending && !state.emergency) parts.push(followUpConsentPrompt(state.followUpConsentChannel, isSpanishMessage(message)));
         if (state.handoff) parts.push("Your request to speak with a person is included, but I can't promise when anyone will respond.");
       } else {
         state.leadStatus = "not_saved";
@@ -724,7 +727,7 @@ export async function handleMessage(deps, input) {
   } else {
     // ---------- completed lead: process only an explicit, one-time follow-up consent answer ----------
     const consentYes = /^(?:yes|y|yeah|yep|sure|ok(?:ay)?|i agree|sí|si|claro)$/i.test(message.trim());
-    const consentNo = /^(?:no|n|no thanks|no thank you|nah|no gracias)$/i.test(message.trim());
+    const consentNo = /^(?:no|n|no thanks|no thank you|nah|no gracias)(?: please)?[.!]?$/i.test(message.trim());
     const consentStop = /^(?:stop|unsubscribe|end|quit|cancel|opt[ -]?out)$/i.test(message.trim());
     let handledFollowUpConsentThisTurn = false;
     if (state.followUpConsentPending && !state.emergency && state.leadId) {
