@@ -279,7 +279,7 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
             if (!contact) return err(404, "Not found");
             if (!contact.verified_at && !contact.simulated_verified_at) return err(409, "contact_not_verified");
             try {
-              await T.notifications.contacts.setRouting(id, { categories: body.categories, priorities: body.priorities });
+              await T.notifications.contacts.setRouting(id, { categories: body.categories, priorities: body.priorities }, actor);
               return out({ ok: true, contactId: id, categories: body.categories, priorities: body.priorities });
             } catch (e) { return e?.code === "invalid_data" ? err(400, "invalid_routing_rules") : dbErr(e); }
           }
