@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLAN_CATALOG, getPlan, listPlans, USAGE_POLICY } from "../src/billing/plans.js";
+import { PLAN_CATALOG, getPlan, listPlans, USAGE_POLICY, resolveAlwaysOnFeature } from "../src/billing/plans.js";
 
 test("catalogue exposes the founder's three provisional monthly prices", () => {
   assert.deepEqual(listPlans().map((p) => [p.id, p.priceCents]), [
@@ -34,4 +34,13 @@ test("usage policy tracks costs internally without public hard caps or overage b
 test("unknown plan identifiers fail closed", () => {
   assert.equal(getPlan("unknown"), null);
   assert.equal(getPlan(null), null);
+});
+
+test("emergency safety and handoff cannot be disabled by plan or business overrides", () => {
+  for (const feature of ["emergency_safety", "emergency_handoff"]) {
+    assert.deepEqual(resolveAlwaysOnFeature(feature), {
+      allowed: true, value: true, source: "platform_safety",
+    });
+  }
+  assert.equal(resolveAlwaysOnFeature("advanced_analytics"), null);
 });
