@@ -746,7 +746,7 @@ export async function handleMessage(deps, input) {
           state.followUpConsentPending = false;
           state.followUpConsentHandled = true;
           followUpConsentResponse = true;
-          parts.push(`Thanks. I've recorded your permission for a service-related follow-up by ${channel === "sms" ? "text" : "email"}. This is not marketing. Reply STOP at any time to opt out.`);
+          parts.push(isSpanishMessage(message) ? "Gracias. He registrado su permiso para recibir un seguimiento relacionado con este servicio por " + (channel === "sms" ? "mensaje de texto" : "correo electrónico") + ". No es publicidad. Responda STOP en cualquier momento para cancelar." : `Thanks. I've recorded your permission for a service-related follow-up by ${channel === "sms" ? "text" : "email"}. This is not marketing. Reply STOP at any time to opt out.`);
         } catch {
           state.followUpConsentPending = false;
           state.followUpConsentHandled = true;
