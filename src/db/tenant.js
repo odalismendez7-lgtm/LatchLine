@@ -390,5 +390,32 @@ export function forBusiness(db, businessId) {
     },
   });
 
-  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), entitlements, notifications: notificationsRepo(db, B, leads), members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
+  const subscription = Object.freeze({
+    // Only a payment-confirmed active subscription enables the website receptionist.
+    // Trials, paused/cancelled accounts, missing subscriptions, inactive plans, and
+    // expired periods fail closed. A trusted payment integration must update this row.
+    async receptionistAccess(at = nowIso()) {
+      if (typeof at !== "string" || !Number.isFinite(Date.parse(at))) {
+        return { allowed: false, reason: "invalid_time" };
+      }
+      return guard(async () => {
+        const row = await db.first(
+          "SELECT s.status, s.period_start, s.period_end, p.active AS plan_active FROM business_subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.business_id = ?",
+          [B]);
+        if (!row) return { allowed: false, reason: "no_subscription" };
+        if (row.status !== "active") return { allowed: false, reason: "subscription_not_active" };
+        if (row.plan_active !== 1) return { allowed: false, reason: "plan_inactive" };
+        const instant = Date.parse(at);
+        if (row.period_start && (!Number.isFinite(Date.parse(row.period_start)) || instant < Date.parse(row.period_start))) {
+          return { allowed: false, reason: "period_not_started" };
+        }
+        if (row.period_end && (!Number.isFinite(Date.parse(row.period_end)) || instant >= Date.parse(row.period_end))) {
+          return { allowed: false, reason: "period_expired" };
+        }
+        return { allowed: true, reason: "paid_active" };
+      });
+    },
+  });
+
+  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), entitlements, subscription, notifications: notificationsRepo(db, B, leads), members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
 }
