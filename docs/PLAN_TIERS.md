@@ -66,7 +66,7 @@ The machine-readable definitions live in `src/billing/plans.js`. The database ca
 | Tenant-scoped entitlement lookup | Implemented; values support switches, capability levels, and language arrays |
 | Business overrides | Must not bypass missing/cancelled subscriptions or inactive plans |
 | Emergency safety and handoff | Platform-level guarantees, not overrideable by a tier |
-| Essential lead capture | Live-mode intake resolves the tenant's lead_capture entitlement; Essential requests issue, one contact method, and urgency, derives a conservative plumbing issue category, and does not prompt for structured address/name/ZIP |
+| Essential lead capture | Live-mode intake resolves the tenant's lead_capture entitlement; Essential requests issue, one contact method, and urgency, derives a conservative plumbing issue category, and does not prompt for structured address/name/ZIP; explicitly labelled address text is removed from the issue field when detected |
 | Growth and Elite lead capture | Advanced entitlement enables optional structured address capture plus explicit customer-provided preferred contact channel and preferred time; these preferences are persisted and read back |
 | Analytics tier access | Server-side paid-subscription gate and basic/expanded/advanced response shaping implemented; tests added, CI still pending |
 | Advanced analytics outcomes | Owner-entered won/lost counts exist; routing/follow-up outcome instrumentation remains unbuilt |
