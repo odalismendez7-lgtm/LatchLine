@@ -355,6 +355,7 @@ describe("paid website receptionist enforcement", () => {
       { status: "paused" },
       { status: "cancelled" },
       { status: "active", planActive: 0 },
+      { status: "active", periodStart: null, periodEnd: null },
       { status: "active", periodEnd: "2026-12-03T11:59:59.000Z" },
       { status: "active", periodStart: "2026-12-03T12:00:01.000Z" },
     ]) {
