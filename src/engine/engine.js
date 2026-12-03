@@ -726,7 +726,9 @@ export async function handleMessage(deps, input) {
     const consentYes = /^(?:yes|y|yeah|yep|sure|ok(?:ay)?|i agree|sí|si|claro)$/i.test(message.trim());
     const consentNo = /^(?:no|n|no thanks|no thank you|nah|no gracias)$/i.test(message.trim());
     const consentStop = /^(?:stop|unsubscribe|end|quit|cancel|opt[ -]?out)$/i.test(message.trim());
+    let handledFollowUpConsentThisTurn = false;
     if (state.followUpConsentPending && !state.emergency && state.leadId) {
+      handledFollowUpConsentThisTurn = true;
       if (consentStop || consentNo) {
         state.followUpConsentPending = false;
         state.followUpConsentHandled = true;
@@ -772,7 +774,7 @@ export async function handleMessage(deps, input) {
         if (u.emergencyAdded) await queue("new_lead", "emergency_added");
       } catch { degraded.database = true; }
     }
-    if (state.followUpConsentPending && !state.emergency && state.leadId) {
+    if (handledFollowUpConsentThisTurn) {
       // The consent prompt/answer above takes precedence over the generic completed-lead response.
     } else if (asksForHuman || (answeredPerson && state.handoff)) {
       parts.push((await queue("human_requested")) ? TEXT.handoffRecorded : `${TEXT.handoffNotSaved} ${contactAdvice(kb)}`.trim());
