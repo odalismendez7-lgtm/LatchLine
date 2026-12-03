@@ -299,6 +299,17 @@ async function vContacts() {
     const st = label[c.state];
     return h("li", { class: "contact" }, h("div", null, h("strong", null, c.address), " ", h("span", { class: "muted" }, c.channel), " ", chip(st[0], st[1]), c.enabled ? null : chip("disabled")),
       c.state === "simulated_verified" ? h("p", { class: "muted" }, "A code from the mock sender was entered. No real message reached this address, so no real provider will use it.") : null,
+      r.data.routingLevel === "advanced" && c.state === "verified" && c.enabled && w ? h("form", { class: "inline-form", onsubmit: async (e) => {
+        e.preventDefault(); const v = vals(e.target);
+        const categories = v.categories.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+        const priorities = v.priorities.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+        const x = await api("PUT", B("/contacts/" + c.id + "/routing"), { categories, priorities });
+        if (x.ok) { toast("Elite routing rules saved."); render(); } else toast(say(x), true);
+      } },
+        h("label", null, "Elite service categories (comma-separated; * means all)", h("input", { name: "categories", value: (c.routingCategories || []).join(", "), placeholder: "leak, toilet, drain, *", required: true })),
+        h("label", null, "Lead priorities (normal, urgent; * means all)", h("input", { name: "priorities", value: (c.routingPriorities || []).join(", "), placeholder: "normal, urgent", required: true })),
+        h("button", { class: "btn", type: "submit" }, "Save Elite routing")) : null,
+      r.data.routingLevel === "advanced" && c.state === "verified" && c.enabled && w ? h("p", { class: "muted" }, (c.routingCategories || []).length ? "Routing: " + c.routingCategories.join(", ") + " · " + (c.routingPriorities || []).join(", ") : "No routing rule saved. This contact can still receive fallback notifications.") : null,
       w ? h("div", { class: "actions" },
         c.state !== "verified" ? h("button", { class: "btn", onclick: async () => { const x = await api("POST", B("/contacts/" + c.id + "/send-code"), {}); toast(x.ok ? (x.data.simulated ? "SIMULATED code created. Nothing was sent." + (DEV ? " Read it in the simulated mailbox." : "") : "A code was sent.") : say(x), !x.ok); } }, "Send code") : null,
         c.state !== "verified" ? h("form", { class: "inline-form", onsubmit: async (e) => { e.preventDefault(); const x = await api("POST", B("/contacts/" + c.id + "/confirm"), { code: vals(e.target).code }); toast(x.ok ? (x.data.simulated ? "Marked SIMULATED-verified. This is not real verification." : "Verified.") : say(x), !x.ok); render(); } }, h("input", { name: "code", inputmode: "numeric", pattern: "[0-9]{6}", maxlength: 6, placeholder: "6-digit code", "aria-label": "Verification code", required: true }), h("button", { class: "btn", type: "submit" }, "Confirm code")) : null,
@@ -307,6 +318,7 @@ async function vContacts() {
   });
   return h("section", null, h("h2", null, "Notification contacts"),
     h("p", { class: "alert" }, r.data.mode === "simulated" ? "SIMULATED MODE: verification codes are not really sent. A contact confirmed this way is only “simulated-verified” and can receive mock notifications only." : "Codes are sent by a real provider."),
+    r.data.routingLevel === "advanced" ? h("p", { class: "muted" }, "Elite routing: assign verified contacts to service categories and normal/urgent leads. A lead with no matching rule falls back to all verified destinations; emergencies always go to all verified destinations.") : null,
     items.length ? h("ul", { class: "plain" }, items) : empty("No contacts yet. Add an email or phone number to be notified about new leads."),
     w ? h("form", { class: "inline-form", onsubmit: async (e) => { e.preventDefault(); const x = await api("POST", B("/contacts"), vals(e.target)); if (x.ok) { toast("Added. It is NOT verified yet."); render(); } else toast(say(x), true); } },
       h("select", { name: "channel", "aria-label": "Channel" }, h("option", { value: "email" }, "Email"), h("option", { value: "sms" }, "Text message")), h("input", { name: "address", required: true, maxlength: 254, placeholder: "email or phone", "aria-label": "Address" }), h("button", { class: "btn primary", type: "submit" }, "Add contact")) : null);
