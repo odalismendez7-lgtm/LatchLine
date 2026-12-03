@@ -64,7 +64,7 @@ The separate founder-facing monitoring dashboard is specified in `docs/OWNER_CON
 
 - When the app runs with the live AI provider, the website chat route requires a payment-confirmed `active` business subscription, an active plan, and a billing period that has started and not expired.
 - Missing subscriptions, `trial`, `paused`, `cancelled`, inactive plans, and expired billing periods deny website receptionist access. Unknown or failed subscription lookups fail closed.
-- The gate runs before idempotency claims, conversation writes, AI provider calls, or lead capture. A non-emergency request receives HTTP 402 with a generic paused message; no AI conversation is processed.
+- The gate runs before idempotency claims, conversation writes, AI provider calls, or lead capture. A non-emergency request receives a generic paused message in the existing widget response shape; no AI conversation is processed or saved.
 - Deterministic emergency safety guidance remains available as a safety-only response. It does not run the AI, capture a lead, or claim that the business was notified.
 - The development/mock mode remains available for local tests and demonstrations; it is not a paid customer service.
 - No payment provider or webhook is connected yet. This code does not accept payment or reactivate accounts itself. A future trusted billing integration must mark a subscription active only after confirmed payment, and pause it promptly after failed/expired payment. No manual or public customer endpoint may self-activate a subscription.
