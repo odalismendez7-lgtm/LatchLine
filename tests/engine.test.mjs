@@ -187,8 +187,9 @@ describe("paid lead-capture tier enforcement", () => {
     const lead = (await A.leads.list())[0];
     assert.equal(lead.address_line1, null);
     assert.equal(lead.address_line2, null);
-    assert.equal(lead.preferred_contact, null);
-    assert.equal(lead.preferred_time, null);
+    const preference = await db.first("SELECT preferred_contact, preferred_time FROM leads WHERE business_id = ?", ["acme-plumbing"]);
+    assert.equal(preference.preferred_contact, null);
+    assert.equal(preference.preferred_time, null);
   });
 
   test("Growth captures volunteered structured address and explicit contact/time preferences", async () => {
@@ -204,8 +205,9 @@ describe("paid lead-capture tier enforcement", () => {
     const lead = (await A.leads.list())[0];
     assert.equal(lead.address_line1, "123 Main St");
     assert.equal(lead.address_line2, "Apt 4");
-    assert.equal(lead.preferred_contact, "text");
-    assert.equal(lead.preferred_time, "afternoon");
+    const preference = await db.first("SELECT preferred_contact, preferred_time FROM leads WHERE business_id = ?", ["acme-plumbing"]);
+    assert.equal(preference.preferred_contact, "text");
+    assert.equal(preference.preferred_time, "afternoon");
   });
 });
 
