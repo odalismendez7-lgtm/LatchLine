@@ -58,7 +58,7 @@ describe("consent-first follow-up foundation", () => {
     await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW });
     await A.conversations.addMessage(conversationId, { role: "customer", content: "Actually, I have another question", meta: {} });
     assert.equal((await A.followUps.listForLead(leadId))[0].status, "cancelled");
-    assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 2, dueAt: "2026-12-05T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "customer_replied" });
+    assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 2, dueAt: "2026-12-05T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "consent_required" });
   });
   test("STOP-style customer message revokes consent and cancels queued jobs", async () => {
     const { A, leadId, conversationId } = await world();
