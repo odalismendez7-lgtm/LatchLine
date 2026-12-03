@@ -57,9 +57,14 @@ test("the not-saved sentence follows the customer's language", async () => {
 });
 test("an unexpected failure after processing started says the message MAY not have been saved, never that it definitely was not", async () => {
   const w = await world();
-  const real = w.db.run.bind(w.db);
-  w.db.run = async (sql, p) => { if (/UPDATE chat_request_dedup SET status = 'completed'/.test(sql)) throw new Error("simulated failure after the lead was saved"); return real(sql, p); };
-  const r = await w.chat(GAS_EN, "key-late-fail-abcdefgh"); w.db.run = real;
+  const real = w.db.batch.bind(w.db);
+  w.db.batch = async (statements) => {
+    if (statements.some((statement) => /UPDATE chat_request_dedup SET status = 'completed'/.test(statement.sql))) {
+      throw new Error("simulated failure after the lead was saved");
+    }
+    return real(statements);
+  };
+  const r = await w.chat(GAS_EN, "key-late-fail-abcdefgh"); w.db.batch = real;
   safe(r); assert.match(r.body.reply, /may not have been saved/i);
   assert.doesNotMatch(r.body.reply, /was not saved and nothing was sent/i);
 });
