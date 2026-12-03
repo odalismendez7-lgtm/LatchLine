@@ -752,7 +752,7 @@ export async function handleMessage(deps, input) {
           parts.push("I couldn't record that permission, so no follow-up messages will be sent.");
         }
       } else {
-        parts.push(`Would you like one service-related follow-up by ${state.followUpConsentChannel === "sms" ? "text" : "email"}? Reply YES or NO. This is not marketing.`);
+        parts.push(followUpConsentPrompt(state.followUpConsentChannel, isSpanishMessage(message)));
       }
     }
     // ---------- already done: answer from verified knowledge only; no second lead for this conversation ----------
