@@ -86,7 +86,10 @@ describe("consent-first follow-up foundation", () => {
   test("expired or unpaid subscription blocks scheduling and clears due queue", async () => {
     const { db, A, leadId } = await world();
     await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW });
     await db.run("UPDATE business_subscriptions SET status='paused' WHERE business_id='followup-acme'");
-    assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "subscription_inactive" });
+    assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 2, dueAt: "2026-12-05T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "subscription_inactive" });
+    assert.deepEqual(await A.followUps.listDue({ now: "2026-12-04T13:00:00.000Z" }), []);
+    assert.equal((await A.followUps.listForLead(leadId))[0].status, "cancelled");
   });
 });
