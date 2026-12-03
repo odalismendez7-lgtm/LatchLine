@@ -29,7 +29,7 @@ const DEDUP_TTL_MS = 24 * 60 * 60 * 1000; // stored replies are removed after a 
 const PACKS = { plumbing: plumbingPack };
 
 
-export function createApp({ db, router = null, store, salt, clientLimit = { limit: 30, windowMs: 60_000 }, businessLimit = { limit: 600, windowMs: 60_000 }, widgetConfigLimit = { limit: 60, windowMs: 60_000 }, now = Date.now, showMockReplies = false, extraKnownOrigins = [], channels = null, accounts = null, mode = "development" }) {
+export function createApp({ db, router = null, store, salt, clientLimit = { limit: 30, windowMs: 60_000 }, businessLimit = { limit: 600, windowMs: 60_000 }, widgetConfigLimit = { limit: 60, windowMs: 60_000 }, now = Date.now, showMockReplies = false, extraKnownOrigins = [], channels = null, accounts = null, mode = "development", enforcePaidSubscription = mode === "live-ai" }) {
   if (typeof salt !== "string" || salt.length < 8) throw new Error("createApp needs a salt of at least 8 characters");
   const platform = platformRepo(db);
   const clientLimiter = createLimiter({ store, ...clientLimit, now });
@@ -83,6 +83,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
     uncertain: "Something went wrong while handling this message, so it may not have been saved or sent to the business. Please call the business directly or send it again.",
     conflict: "This message could not be confirmed as saved and nothing is confirmed as sent to the business. Please send it again or call the business.",
     badid: "This message was not saved and nothing was sent to the business. Please send it again or call the business.",
+    subscription_paused: "This website’s AI assistant is currently paused. Please call the business directly for help.",
   };
   const NOT_SAVED_ES = {
     rate: "Está enviando mensajes demasiado rápido, así que este mensaje no se guardó y no se envió nada al negocio.",
@@ -93,6 +94,7 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
     uncertain: "Algo falló al procesar este mensaje, así que es posible que no se haya guardado ni enviado al negocio. Llame al negocio directamente o envíelo de nuevo.",
     conflict: "No se pudo confirmar que este mensaje se guardó y no hay confirmación de que se envió al negocio. Envíelo de nuevo o llame al negocio.",
     badid: "Este mensaje no se guardó y no se envió nada al negocio. Envíelo de nuevo o llame al negocio.",
+    subscription_paused: "El asistente de este sitio web está pausado actualmente. Llame directamente al negocio para recibir ayuda.",
   };
   const recentCounts = new Map();
   const COUNTED = new Set(["rate", "busy", "toolong", "unavailable", "badid"]); // definitely nothing saved
@@ -238,6 +240,20 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
             // Do not let a caller distinguish a real site key from an origin mismatch or suspended tenant.
             // The key is public, but this avoids turning the endpoint into a tenant-enumeration oracle.
             return json({ error: "Chat unavailable" }, 404, "");
+          }
+
+          // Live AI access is fail-closed: payment-confirmed active subscription,
+          // active plan, and a billing period that has started and not expired.
+          // Emergency safety guidance remains deterministic and safety-only.
+          if (enforcePaidSubscription) {
+            let access;
+            try { access = await forBusiness(db, business.id).subscription.receptionistAccess(new Date(now()).toISOString()); }
+            catch { return (await safetyFallback("unavailable", origin)) ?? json({ error: "Service temporarily unavailable", retryable: true }, 503, origin); }
+            if (!access.allowed) {
+              return (await safetyFallback("subscription_paused", origin)) ?? json({
+                error: "Website assistant is paused", code: "subscription_inactive",
+              }, 402, origin, { "Cache-Control": "no-store" });
+            }
           }
 
           const bl = await businessLimiter.check(await hashKey(salt, "business", business.id));
