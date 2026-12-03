@@ -23,7 +23,7 @@ describe("wrangler d1 migrations apply --local (the real migration tool)", { ski
   const persist = join(dir, "state");
   after(() => rmSync(dir, { recursive: true, force: true }));
 
-  test("applies all fourteen migrations to an empty local D1, and a second run is a clean no-op", () => {
+  test("applies all fifteen migrations to an empty local D1, and a second run is a clean no-op", () => {
     const first = applyMigrations({ persist, config: PROBE });
     assert.equal(first.status, 0, first.output);
     for (const f of ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql", "0014_seed_plan_catalogue.sql", "0015_elite_staff_routing.sql"]) assert.match(first.output, new RegExp(f.replace(".", "\\.")));
