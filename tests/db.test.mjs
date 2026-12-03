@@ -225,14 +225,24 @@ describe("tenant entitlements and usage", () => {
     assert.deepEqual(await B.entitlements.resolve("chat.enabled"), { allowed: false, value: null, source: "default_deny" });
     assert.equal((await A.entitlements.resolve("unknown.feature")).allowed, false);
   });
-  test("business override takes precedence and cancelled subscriptions do not grant plan access", async () => {
+  test("business overrides cannot resurrect cancelled subscriptions and only customize active entitlements", async () => {
     const db = fresh(); const { A } = await seed(db);
     await db.run("INSERT INTO plans (id,name,created_at) VALUES ('basic','Basic','2026-01-01')");
     await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('basic','reports.export','true')");
     await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('acme-plumbing','basic','cancelled','2026-01-01')");
-    assert.equal((await A.entitlements.resolve("reports.export")).allowed, false);
     await db.run("INSERT INTO business_entitlement_overrides (business_id,feature_key,value_json,updated_at) VALUES ('acme-plumbing','reports.export','true','2026-01-02')");
-    assert.equal((await A.entitlements.resolve("reports.export")).allowed, true);
+    assert.equal((await A.entitlements.resolve("reports.export")).allowed, false, "override must not bypass cancelled subscription");
+    await db.run("UPDATE business_subscriptions SET status = 'active' WHERE business_id = 'acme-plumbing'");
+    assert.equal((await A.entitlements.resolve("reports.export")).allowed, true, "active subscription may use its business override");
+  });
+  test("tier capability values and language arrays resolve as enabled values", async () => {
+    const db = fresh(); const { A } = await seed(db);
+    await db.run("INSERT INTO plans (id,name,created_at) VALUES ('growth','Growth','2026-01-01')");
+    await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','languages','[\"en\",\"es\"]')");
+    await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','analytics','\"expanded\"')");
+    await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('acme-plumbing','growth','active','2026-01-01')");
+    assert.deepEqual(await A.entitlements.resolve("languages"), { allowed: true, value: ["en", "es"], source: "plan" });
+    assert.deepEqual(await A.entitlements.resolve("analytics"), { allowed: true, value: "expanded", source: "plan" });
   });
   test("usage increments atomically and idempotently by tenant and period; invalid input is rejected", async () => {
     const { A, B } = await seed(fresh());
