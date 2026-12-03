@@ -106,7 +106,8 @@ The plan catalogue and entitlement resolver are foundations, not proof that ever
 - [x] Tenant-scoped default-deny entitlement resolution and platform-level emergency safety.
 - [x] Live-AI receptionist is fail-closed unless subscription status and billing period are valid.
 - [x] Server-side lead_capture entitlement enforcement in live mode; Essential core intake and Growth/Elite advanced address/preference capture have unit tests added (CI still pending).
-- [ ] Spanish conversation behavior and native-speaker quality review.
+- [x] Server-side language entitlement enforcement: Essential blocks Spanish intake before conversation persistence; Growth/Elite permit Spanish (automated tests added).
+- [ ] Native-speaker Spanish quality review across ordinary, emergency, and failure conversations.
 - [ ] Consent-aware follow-up scheduler, stop-on-reply/opt-out, and delivery receipts.
 - [ ] Multiple and conditional staff-routing execution with safe fallback.
 - [ ] Tier-specific customization controls and server-side validation.
