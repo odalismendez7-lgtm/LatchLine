@@ -108,6 +108,9 @@ function sanitizeState(raw) {
     userRepeats: Number.isInteger(s.userRepeats) ? Math.min(s.userRepeats, 100) : 0,
     turns: Number.isInteger(s.turns) ? Math.min(s.turns, 10000) : 0,
     contactStuck: !!s.contactStuck, nearLimitSaid: !!s.nearLimitSaid, abandoned: s.abandoned === true, lastReply: typeof s.lastReply === "string" ? s.lastReply.slice(0, 3000) : undefined,
+    followUpConsentPending: s.followUpConsentPending === true,
+    followUpConsentChannel: ["sms", "email"].includes(s.followUpConsentChannel) ? s.followUpConsentChannel : null,
+    followUpConsentHandled: s.followUpConsentHandled === true,
     leadSnap: s.leadSnap && typeof s.leadSnap === "object" && !Array.isArray(s.leadSnap)
       ? Object.fromEntries(["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state", "urgency", "issue", "preferredContact", "preferredTime"].map((k) => [k, typeof s.leadSnap[k] === "string" ? s.leadSnap[k].slice(0, 1200) : null])) : null,
     alerted: !!s.alerted, contactNotified: !!s.contactNotified, contactRev: Number.isInteger(s.contactRev) ? Math.max(0, Math.min(s.contactRev, 100)) : 0, handoffQueued: !!s.handoffQueued, partialNoted: !!s.partialNoted,
@@ -238,6 +241,7 @@ export async function handleMessage(deps, input) {
   if (userFp && userFp === state.lastUserFp && !sig.smalltalkOnly) state.userRepeats += 1; else state.userRepeats = 0;
   state.lastUserFp = userFp.slice(0, 300);
 
+  let followUpConsentResponse = false;
   const finish = async (reply, extra = {}) => {
     // Never say the exact same thing twice in a row (the safety text is exempt: it must always be complete).
     const replyFp = fingerprint(reply).slice(0, 300);
@@ -250,7 +254,7 @@ export async function handleMessage(deps, input) {
     state.lastReply = reply.slice(0, 3000);
     state.history = [...state.history, { role: "user", content: message.slice(0, 500) }, { role: "assistant", content: reply.slice(0, 500) }].slice(-HISTORY_TURNS * 2);
     try {
-      await tenant.conversations.addMessage(conv.id, { role: "customer", content: message, meta: safety.emergency ? { emergency: safety.categories } : {} });
+      await tenant.conversations.addMessage(conv.id, { role: "customer", content: message, meta: { ...(safety.emergency ? { emergency: safety.categories } : {}), ...(followUpConsentResponse ? { followUpConsentResponse: true } : {}) } });
       await tenant.conversations.addMessage(conv.id, { role: "assistant", content: reply, meta: {} });
       await tenant.conversations.save(conv.id, { state, status: state.stage === "done" ? (state.emergency || state.handoff ? "needs_human" : "closed") : (conv.messageCount + 2 >= MAX_MESSAGES_PER_CONVERSATION ? "limited" : (state.emergency || state.handoff ? "needs_human" : "open")), urgent: !!state.emergency });
     } catch {
@@ -673,9 +677,25 @@ export async function handleMessage(deps, input) {
         state.awaiting = null;
         state.leadStatus = saved.kind;
         state.leadId = saved.leadId;
+        if (saved.kind === "saved" && !state.emergency && hasContact(state.slots)) {
+          try {
+            const followUp = await tenant.entitlements.resolve("follow_up");
+            if (followUp?.allowed) {
+              const preferred = state.slots.preferredContact;
+              const channel = preferred === "email" && state.slots.email ? "email"
+                : (preferred === "text" || preferred === "phone") && state.slots.phone ? "sms"
+                  : state.slots.phone ? "sms" : state.slots.email ? "email" : null;
+              if (channel) {
+                state.followUpConsentPending = true;
+                state.followUpConsentChannel = channel;
+              }
+            }
+          } catch { /* no consent prompt if entitlement cannot be verified */ }
+        }
         await queue(saved.kind === "saved" ? "new_lead" : "repeat_contact");
         if (state.handoff) await queue("human_requested");
         parts.push(state.emergency ? TEXT.recordedEmergency : TEXT.recorded);
+        if (state.followUpConsentPending && !state.emergency) parts.push(`Would you like one service-related follow-up by ${state.followUpConsentChannel === "sms" ? "text" : "email"}? Reply YES or NO. This is not marketing.`);
         if (state.handoff) parts.push("Your request to speak with a person is included, but I can't promise when anyone will respond.");
       } else {
         state.leadStatus = "not_saved";
@@ -702,6 +722,34 @@ export async function handleMessage(deps, input) {
       }
     }
   } else {
+    // ---------- completed lead: process only an explicit, one-time follow-up consent answer ----------
+    const consentYes = /^(?:yes|y|yeah|yep|sure|ok(?:ay)?|i agree|sí|si|claro)$/i.test(message.trim());
+    const consentNo = /^(?:no|n|no thanks|no thank you|nah|no gracias)$/i.test(message.trim());
+    const consentStop = /^(?:stop|unsubscribe|end|quit|cancel|opt[ -]?out)$/i.test(message.trim());
+    if (state.followUpConsentPending && !state.emergency && state.leadId) {
+      if (consentStop || consentNo) {
+        state.followUpConsentPending = false;
+        state.followUpConsentHandled = true;
+        parts.push(consentStop ? "Understood. No follow-up messages will be sent." : "No problem. We won't send you follow-up messages.");
+      } else if (consentYes) {
+        const channel = state.followUpConsentChannel;
+        const destination = channel === "sms" ? state.slots.phone : state.slots.email;
+        try {
+          if (!destination) throw new Error("consent destination missing");
+          await tenant.followUps.consents.grant({ leadId: state.leadId, channel, destination, method: "web_chat_explicit_yes", confirmedByCustomer: true });
+          state.followUpConsentPending = false;
+          state.followUpConsentHandled = true;
+          followUpConsentResponse = true;
+          parts.push(`Thanks. I've recorded your permission for a service-related follow-up by ${channel === "sms" ? "text" : "email"}. This is not marketing. Reply STOP at any time to opt out.`);
+        } catch {
+          state.followUpConsentPending = false;
+          state.followUpConsentHandled = true;
+          parts.push("I couldn't record that permission, so no follow-up messages will be sent.");
+        }
+      } else {
+        parts.push(`Would you like one service-related follow-up by ${state.followUpConsentChannel === "sms" ? "text" : "email"}? Reply YES or NO. This is not marketing.`);
+      }
+    }
     // ---------- already done: answer from verified knowledge only; no second lead for this conversation ----------
     const kbResult = kb ? kb.retrieve(message) : { status: "no_match", results: [] };
     const kbHit = kbResult.status !== "no_match";
@@ -724,7 +772,9 @@ export async function handleMessage(deps, input) {
         if (u.emergencyAdded) await queue("new_lead", "emergency_added");
       } catch { degraded.database = true; }
     }
-    if (asksForHuman || (answeredPerson && state.handoff)) {
+    if (state.followUpConsentPending && !state.emergency && state.leadId) {
+      // The consent prompt/answer above takes precedence over the generic completed-lead response.
+    } else if (asksForHuman || (answeredPerson && state.handoff)) {
       parts.push((await queue("human_requested")) ? TEXT.handoffRecorded : `${TEXT.handoffNotSaved} ${contactAdvice(kb)}`.trim());
     } else if (!safety.emergency && !answeredPerson) {
       frustrationNote();
