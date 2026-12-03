@@ -25,7 +25,7 @@ const EMERGENCY_MAX_ATTEMPTS = 8;
 const CODE_RE = /^[a-z0-9_]{1,60}$/;
 const safeCode = (c) => (typeof c === "string" && CODE_RE.test(c) ? c : "unknown_error");
 
-export function notificationsRepo(db, B, leadsRepo) {
+export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) {
   const audit = (action, target, detail = {}) => ({
     sql: "INSERT INTO audit_log (id, business_id, actor, action, target, detail, created_at) VALUES (?,?,?,?,?,?,?)",
     params: [newId("aud"), B, "system", action, target ?? null, json(detail), nowIso()],
@@ -89,8 +89,9 @@ export function notificationsRepo(db, B, leadsRepo) {
   const sendable = () => guard(() => db.all(
     "SELECT id, channel, address FROM business_contacts WHERE business_id = ? AND enabled = 1 AND (verified_at IS NOT NULL OR simulated_verified_at IS NOT NULL) ORDER BY channel, created_at", [B]));
 
-  function pickRecipients(list, priority) {
-    if (priority === "emergency") return list; // every verified channel
+  function pickRecipients(list, priority, routingLevel = "single") {
+    if (priority === "emergency") return list; // every verified channel, regardless of plan
+    if (routingLevel === "multiple" || routingLevel === "advanced") return list;
     const email = list.find((c) => c.channel === "email");
     return email ? [email] : list.slice(0, 1);
   }
@@ -105,7 +106,14 @@ export function notificationsRepo(db, B, leadsRepo) {
       if (variant !== null && !VARIANTS.includes(variant)) throw new DbError("invalid_data", "unknown notification variant");
       if (!(priority in PRIORITIES)) throw new DbError("invalid_data", "unknown priority");
       return guard(async () => {
-        const recipients = pickRecipients(await sendable(), priority);
+        let routingLevel = "single";
+        if (typeof resolveStaffRouting === "function" && priority !== "emergency") {
+          try {
+            const entitlement = await resolveStaffRouting();
+            if (entitlement?.allowed && ["single", "multiple", "advanced"].includes(entitlement.value)) routingLevel = entitlement.value;
+          } catch { /* fail closed to one verified destination */ }
+        }
+        const recipients = pickRecipients(await sendable(), priority, routingLevel);
         const targets = recipients.length ? recipients : [{ id: null, channel: "none", address: null }];
         const max = priority === "emergency" ? EMERGENCY_MAX_ATTEMPTS : DEFAULT_MAX_ATTEMPTS;
         const stmts = [];
