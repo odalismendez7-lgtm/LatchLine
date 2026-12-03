@@ -49,3 +49,11 @@ A feature is **Done** only when it is implemented, tested (tests passing and rec
 - Added tenant-bound entitlement resolution (unknown features default deny), business overrides, and atomic usage-counter writes.
 - Added `GET /api/biz/:id/analytics` and the owner dashboard Analytics view. Date ranges are inclusive and capped at 366 days; counts come from actual lead records and outcomes only from owner-entered statuses.
 - Added database and browser tests. GitHub Actions is pending/cancelled on recent runs; do not mark this stage complete until a successful run is recorded.
+
+### Tier enforcement update (2026-12-03)
+
+- Seeded Essential ($100), Growth ($150), and Elite ($200) plan definitions and entitlements; no business subscription is created by the catalogue migration.
+- The dashboard analytics endpoint now requires a valid active paid billing period and a resolved analytics entitlement. Essential receives basic status/lead totals, Growth adds daily/category/emergency breakdowns, and Elite also receives owner-entered won/lost outcomes.
+- Added API tests for no subscription, expired billing period, and all three analytics levels; browser fixture now uses a test-only active Elite subscription.
+- The late-emergency-failure test now injects a fault at the atomic completion batch (after lead persistence) rather than at an unrelated database method. The legacy migration assertion includes migration 0014.
+- **Not verified yet:** current branch head has no recorded GitHub Actions run. Do not claim the new tests pass until CI is run successfully. Follow-up scheduling, Spanish review, multiple/conditional routing, advanced intake, and tier customization are still incomplete. Payment processing and trusted billing webhooks remain unconnected.
