@@ -52,6 +52,14 @@ describe("consent-first follow-up foundation", () => {
     await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW }).catch(() => {});
     assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "ineligible_lead" });
   });
+  test("ordinary chat reply before any follow-up is sent does not cancel the queue", async () => {
+    const { A, leadId, conversationId } = await world();
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-03T12:00:00.000Z", now: NOW });
+    await A.conversations.addMessage(conversationId, { role: "customer", content: "I have one more question", meta: {} });
+    assert.equal((await A.followUps.listDue({ now: NOW })).length, 1);
+    assert.equal((await A.followUps.consents.activeForLead(leadId)).length, 1);
+  });
   test("customer reply cancels queued follow-ups atomically with message persistence", async () => {
     const { A, leadId, conversationId } = await world();
     await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
