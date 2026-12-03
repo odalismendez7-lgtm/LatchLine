@@ -297,7 +297,7 @@ export async function handleMessage(deps, input) {
         }
         if (existing) {
           state.leadId = existing.id;
-          state.leadSnap = { name: existing.name, phone: existing.phone, email: existing.email, zip: existing.zip, addressLine1: existing.address_line1, addressLine2: existing.address_line2, city: existing.city, state: existing.state, urgency: existing.urgency, issue: existing.issue_text };
+          state.leadSnap = { name: existing.name, phone: existing.phone, email: existing.email, zip: existing.zip, addressLine1: existing.address_line1, addressLine2: existing.address_line2, city: existing.city, state: existing.state, urgency: existing.urgency, issue: existing.issue_text, preferredContact: existing.preferred_contact, preferredTime: existing.preferred_time };
         }
         if (!state.leadId) throw new Error("not saved");
         if (out.created) state.leadSnap = snapOf(sl);
@@ -305,7 +305,7 @@ export async function handleMessage(deps, input) {
       }
       const snap = state.leadSnap ?? snapOf({});
       const patch = { emergency: true, emergencyCategories: state.emergency.categories, summary: record.summary, zipInVerifiedArea: record.zipInVerifiedArea };
-      for (const k of ["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state", "urgency"]) if ((sl[k] ?? null) !== (snap[k] ?? null)) patch[k] = sl[k] ?? null;
+      for (const k of ["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state", "urgency", "preferredContact", "preferredTime"]) if ((sl[k] ?? null) !== (snap[k] ?? null)) patch[k] = sl[k] ?? null;
       if (sl.issue && sl.issue !== snap.issue) patch.issueText = sl.issue;
       const u = await tenant.leads.update(state.leadId, patch);
       state.leadSnap = snapOf(sl);
