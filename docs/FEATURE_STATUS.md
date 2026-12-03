@@ -68,3 +68,5 @@ A feature is **Done** only when it is implemented, tested (tests passing and rec
 - Added engine tests for Essential versus Growth behavior and preference persistence. **Not yet verified:** tests have not been executed on the latest commit; the available Actions run is from an older SHA. Manual browser review and full CI are still release gates.
 
 - Essential intake no longer asks for the optional name/ZIP/address sequence; it proceeds from issue description to one contact method and urgency. A conservative deterministic issue category is recorded when the description matches a known plumbing keyword. Explicitly labelled address details are removed from the Essential free-text issue when the address parser recognizes them.
+
+- Server-side language entitlement is now checked before a non-emergency Spanish conversation is created: Essential returns a fixed English-only plan notice without persisting a conversation; Growth and Elite can use the existing Spanish deterministic intake. Emergency detection bypasses this plan language restriction so safety handling is never blocked. Native-speaker quality review remains pending.
