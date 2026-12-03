@@ -66,7 +66,9 @@ The machine-readable definitions live in `src/billing/plans.js`. The database ca
 | Tenant-scoped entitlement lookup | Implemented; values support switches, capability levels, and language arrays |
 | Business overrides | Must not bypass missing/cancelled subscriptions or inactive plans |
 | Emergency safety and handoff | Platform-level guarantees, not overrideable by a tier |
-| Essential lead capture and basic analytics foundations | Present in current code; final tier UX and end-to-end verification remain |
+| Lead-capture foundations | Present, but advanced-field entitlement enforcement and full tier-specific intake behavior remain |
+| Analytics tier access | Server-side paid-subscription gate and basic/expanded/advanced response shaping implemented; tests added, CI still pending |
+| Advanced analytics outcomes | Owner-entered won/lost counts exist; routing/follow-up outcome instrumentation remains unbuilt |
 | Spanish quality, automated follow-up, multiple/conditional routing, advanced analytics, expanded customization | Product work and verification still required |
 | Live AI provider, payment provider, checkout, payment webhook | Not activated by this tier work |
 | Customer-facing pricing page and paid onboarding | Not ready; do not advertise or sell these tiers yet |
@@ -107,7 +109,8 @@ The plan catalogue and entitlement resolver are foundations, not proof that ever
 - [ ] Consent-aware follow-up scheduler, stop-on-reply/opt-out, and delivery receipts.
 - [ ] Multiple and conditional staff-routing execution with safe fallback.
 - [ ] Tier-specific customization controls and server-side validation.
-- [ ] Analytics entitlement enforcement and reliable routing/follow-up outcome instrumentation.
+- [x] Server-side analytics entitlement enforcement and tier-specific basic/expanded/advanced response shaping (new tests added; CI verification pending).
+- [ ] Reliable staff-routing and follow-up outcome instrumentation for Elite analytics.
 - [ ] Full CI passing on the current branch head, plus manual browser/accessibility review.
 - [ ] Hosted D1/runtime verification and security review of the final integrated changes.
 - [ ] Trusted billing provider/webhook, checkout, and payment lifecycle verification before accepting money.
