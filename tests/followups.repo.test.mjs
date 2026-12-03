@@ -61,7 +61,7 @@ describe("consent-first follow-up foundation", () => {
     assert.equal((await A.followUps.consents.activeForLead(leadId)).length, 1);
   });
   test("customer reply cancels queued follow-ups atomically with message persistence", async () => {
-    const { A, leadId, conversationId } = await world();
+    const { db, A, leadId, conversationId } = await world();
     await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
     await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW });
     const job = (await A.followUps.listForLead(leadId))[0];
