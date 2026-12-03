@@ -254,7 +254,10 @@ describe("tenant analytics", () => {
     const cb = await A.conversations.create();
     const second = await A.leads.create(cb.id, lead({ phone: "+15125550143", email: "b@example.com", issueCategory: "drain" }));
     const other = await B.conversations.create();
-    await B.leads.create(other.id, lead({ phone: "+15125550199", email: "other@example.com" }));
+    const otherLead = await B.leads.create(other.id, lead({ phone: "+15125550199", email: "other@example.com" }));
+    // Put the other tenant's record inside the requested range too; otherwise this
+    // assertion would test the fixture's default clock, not tenant isolation.
+    await db.run("UPDATE leads SET created_at = '2026-11-12T12:00:00.000Z' WHERE id = ?", [otherLead.id]);
     await db.run("UPDATE leads SET created_at = '2026-11-10T12:00:00.000Z', status = 'won' WHERE id = ?", [first.id]);
     await db.run("UPDATE leads SET created_at = '2026-11-11T12:00:00.000Z', status = 'new' WHERE id = ?", [second.id]);
     const result = await A.dashboard.analytics({ from: "2026-11-01", to: "2026-11-30" });
