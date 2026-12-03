@@ -165,6 +165,47 @@ describe("happy path lead capture", () => {
   });
 });
 
+describe("follow-up consent in the website chat", () => {
+  test("asks separately after a saved non-emergency lead and records only an explicit YES", async () => {
+    const { db, deps, A } = await setup();
+    await db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, ?, 'active', ?, ?, ?)",
+      ["acme-plumbing", "essential", "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+    );
+    const d = deps("acme-plumbing", { enforceTierEntitlements: true });
+    let r = await handleMessage(d, { message: "My kitchen faucet keeps dripping all day" });
+    const conversationId = r.conversationId;
+    r = await handleMessage(d, { message: "512-555-0142", conversationId });
+    r = await handleMessage(d, { message: "it can wait", conversationId });
+    assert.equal(r.leadStatus, "saved");
+    assert.match(r.reply, /service-related follow-up by text/i);
+    const lead = (await A.leads.list())[0];
+    assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 0);
+
+    r = await handleMessage(d, { message: "YES", conversationId });
+    assert.match(r.reply, /recorded your permission/i);
+    assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 1);
+    assert.equal((await A.followUps.consents.activeForLead(lead.id))[0].channel, "sms");
+  });
+
+  test("NO does not create a consent record", async () => {
+    const { db, deps, A } = await setup();
+    await db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, ?, 'active', ?, ?, ?)",
+      ["acme-plumbing", "essential", "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+    );
+    const d = deps("acme-plumbing", { enforceTierEntitlements: true });
+    let r = await handleMessage(d, { message: "My kitchen faucet keeps dripping all day" });
+    const conversationId = r.conversationId;
+    r = await handleMessage(d, { message: "512-555-0142", conversationId });
+    r = await handleMessage(d, { message: "it can wait", conversationId });
+    const lead = (await A.leads.list())[0];
+    r = await handleMessage(d, { message: "NO", conversationId });
+    assert.match(r.reply, /won't send you follow-up messages/i);
+    assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 0);
+  });
+});
+
 describe("paid lead-capture tier enforcement", () => {
   async function setPlan(db, planId) {
     await db.run(
