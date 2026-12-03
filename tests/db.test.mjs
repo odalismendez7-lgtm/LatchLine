@@ -262,6 +262,9 @@ describe("tenant entitlements and usage", () => {
     assert.equal((await A.entitlements.resolve("emergency_safety")).allowed, true);
     assert.equal((await B.entitlements.resolve("emergency_handoff")).allowed, true);
     assert.equal((await A.entitlements.resolve("languages")).value.includes("es"), false, "one tenant's tier must not change another's language entitlement");
+    await db.run("UPDATE business_subscriptions SET plan_id = 'elite' WHERE business_id = 'bravo-plumbing'");
+    assert.deepEqual(await B.entitlements.resolve("staff_routing"), { allowed: true, value: "advanced", source: "plan" });
+    assert.deepEqual(await B.entitlements.resolve("follow_up"), { allowed: true, value: "advanced", source: "plan" });
   });
   test("usage increments atomically and idempotently by tenant and period; invalid input is rejected", async () => {
     const { A, B } = await seed(fresh());
