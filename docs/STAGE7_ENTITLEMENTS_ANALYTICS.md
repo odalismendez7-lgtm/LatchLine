@@ -1,7 +1,7 @@
 # Stage 7 — Entitlements and analytics
 
-Last updated: 2026-11-30
-Status: **in progress; billing and hard plan enforcement are inactive.**
+Last updated: 2026-12-03
+Status: **in progress; tier catalogue and tenant entitlement resolution are implemented, while payment processing and public checkout remain inactive.**
 
 ## Implemented foundations
 
@@ -25,7 +25,7 @@ Status: **in progress; billing and hard plan enforcement are inactive.**
 ## Remaining Stage 7 work
 
 1. Run and record full CI on the current integrated Stage 6 line and this Stage 7–9 branch.
-2. Verify a fresh database applies migrations 0009 and 0013 once, and repeated migration application is a no-op.
+2. Verify a fresh database applies migrations 0009, 0013, and 0014 once, and repeated migration application is a no-op.
 3. Add/verify paused/cancelled/inactive-plan and override edge cases, invalid JSON defense, date boundaries, and concurrent increments.
 4. Decide how plan assignments and overrides will be provisioned securely; no public self-service plan editing should be added without role checks and audit events.
 5. Verify that failed/unsaved chat requests, emergency safety-only fallbacks, and stale claim owners do not increment usage; keep the metric list limited to what is actually instrumented.
