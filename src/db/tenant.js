@@ -406,12 +406,16 @@ export function forBusiness(db, businessId) {
         if (row.status !== "active") return { allowed: false, reason: "subscription_not_active" };
         if (row.plan_active !== 1) return { allowed: false, reason: "plan_inactive" };
         const instant = Date.parse(at);
-        if (row.period_start && (!Number.isFinite(Date.parse(row.period_start)) || instant < Date.parse(row.period_start))) {
-          return { allowed: false, reason: "period_not_started" };
+        // A paid monthly subscription must have a concrete, valid billing window.
+        // Missing dates are never treated as an indefinite paid entitlement.
+        if (!row.period_start || !row.period_end
+          || !Number.isFinite(Date.parse(row.period_start))
+          || !Number.isFinite(Date.parse(row.period_end))
+          || Date.parse(row.period_end) <= Date.parse(row.period_start)) {
+          return { allowed: false, reason: "billing_period_missing_or_invalid" };
         }
-        if (row.period_end && (!Number.isFinite(Date.parse(row.period_end)) || instant >= Date.parse(row.period_end))) {
-          return { allowed: false, reason: "period_expired" };
-        }
+        if (instant < Date.parse(row.period_start)) return { allowed: false, reason: "period_not_started" };
+        if (instant >= Date.parse(row.period_end)) return { allowed: false, reason: "period_expired" };
         return { allowed: true, reason: "paid_active" };
       });
     },
