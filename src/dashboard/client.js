@@ -155,7 +155,14 @@ async function vAnalytics() {
   const start = new Date(today); start.setDate(start.getDate() - 29);
   const defaultFrom = day(start);
   const r = await api("GET", B("/analytics?from=" + encodeURIComponent(S.analyticsFrom || defaultFrom) + "&to=" + encodeURIComponent(S.analyticsTo || defaultTo)));
-  if (!r.ok) return h("section", null, h("h2", null, "Analytics"), h("p", { class: "bad" }, say(r)));
+  if (!r.ok) {
+    const message = r.status === 402
+      ? "Analytics is paused because this business does not have an active paid subscription."
+      : r.status === 403
+        ? "Analytics is not included in this business's current plan."
+        : say(r);
+    return h("section", null, h("h2", null, "Analytics"), h("p", { class: "bad" }, message));
+  }
   const a = r.data.analytics || {};
   const range = h("form", { class: "filters", onsubmit: (e) => {
     e.preventDefault(); const v = vals(e.target);
@@ -167,12 +174,19 @@ async function vAnalytics() {
     h("button", { class: "btn", type: "submit" }, "Apply range"));
   const stat = (label, value) => h("div", { class: "stat", role: "group" }, h("span", { class: "num" }, String(value ?? 0)), h("span", null, label));
   const list = (title, rows, key) => h("section", null, h("h3", null, title), rows.length ? tbl([key, "Count"], rows.map((x) => h("tr", null, h("td", null, x[key]), h("td", null, x.count ?? x.leads)))) : empty("No records in this range."));
-  return h("section", null, h("h2", null, "Analytics"), h("p", { class: "muted" }, "Activity is calculated from actual lead records. Date range: " + a.range.from + " through " + a.range.to + " (inclusive)."),
+  const stats = [stat("Leads in range (sample size)", a.sampleSize)];
+  if (a.tier !== "basic") stats.push(stat("Emergency leads", a.emergencyCount));
+  if (a.tier === "advanced") stats.push(stat("Won (owner-entered)", a.outcomes?.won), stat("Lost (owner-entered)", a.outcomes?.lost), stat("Outcome sample size", a.outcomes?.sampleSize));
+  const sections = [];
+  if (a.tier === "expanded" || a.tier === "advanced") {
+    sections.push(list("Activity by day", a.daily || [], "date"));
+    sections.push(list("Issues by category", (a.categories || []).map((x) => ({ category: x.category, count: x.count })), "category"));
+  }
+  sections.push(list("Lead status breakdown", a.statuses || [], "status"));
+  return h("section", null, h("h2", null, "Analytics"), h("p", { class: "muted" }, "Plan level: " + a.tier + ". Activity is calculated from actual lead records. Date range: " + a.range.from + " through " + a.range.to + " (inclusive)."),
     range,
-    h("div", { class: "stats" }, stat("Leads in range (sample size)", a.sampleSize), stat("Emergency leads", a.emergencyCount), stat("Won (owner-entered)", a.outcomes?.won), stat("Lost (owner-entered)", a.outcomes?.lost), stat("Outcome sample size", a.outcomes?.sampleSize)),
-    list("Activity by day", a.daily || [], "date"),
-    list("Issues by category", (a.categories || []).map((x) => ({ category: x.category, count: x.count })), "category"),
-    list("Lead status breakdown", a.statuses || [], "status"),
+    h("div", { class: "stats" }, stats),
+    ...sections,
     h("p", { class: "muted" }, a.methodology || "Counts are based on records in the selected range. No revenue or job value is inferred."));
 }
 
