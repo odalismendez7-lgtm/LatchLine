@@ -48,7 +48,6 @@ describe("consent-first follow-up foundation", () => {
   });
   test("emergency leads can never be scheduled for routine follow-up", async () => {
     const { A, leadId } = await world();
-    await A.db;
     await A.leads.update(leadId, { emergency: true });
     await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW }).catch(() => {});
     assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "ineligible_lead" });
@@ -58,6 +57,15 @@ describe("consent-first follow-up foundation", () => {
     await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
     await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW });
     await A.conversations.addMessage(conversationId, { role: "customer", content: "Actually, I have another question", meta: {} });
+    assert.equal((await A.followUps.listForLead(leadId))[0].status, "cancelled");
+    assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 2, dueAt: "2026-12-05T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "customer_replied" });
+  });
+  test("STOP-style customer message revokes consent and cancels queued jobs", async () => {
+    const { A, leadId, conversationId } = await world();
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW });
+    await A.conversations.addMessage(conversationId, { role: "customer", content: "STOP", meta: {} });
+    assert.equal((await A.followUps.consents.activeForLead(leadId)).length, 0);
     assert.equal((await A.followUps.listForLead(leadId))[0].status, "cancelled");
   });
   test("opt-out revokes consent and cancels queued jobs", async () => {
