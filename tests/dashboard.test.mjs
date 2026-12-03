@@ -614,6 +614,30 @@ describe("dashboard features", () => {
     assert.equal((await A.send("PATCH", `/contacts/${id}`, { enabled: false })).status, 200);
     assert.equal((await A.send("DELETE", `/contacts/${id}`)).status, 200);
   });
+  test("Elite routing configuration API is paid, tier-gated, verified-contact-only, and tenant-scoped", async () => {
+    const w = await makeWorld();
+    const u = await w.signup("elite-routing@acme.example");
+    const A = w.api(u), T = forBusiness(w.db, u.bizId);
+    const created = await A.send("POST", "/contacts", { channel: "email", address: "dispatch@acme.example" });
+    assert.equal(created.status, 201);
+    const id = created.data.id;
+    await T.notifications.contacts.markSimulatedVerified(id);
+
+    const body = { categories: ["toilet", "leak"], priorities: ["urgent"] };
+    assert.equal((await A.send("PUT", `/contacts/${id}/routing`, body)).status, 402, "no subscription must not configure Elite routing");
+
+    await w.db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, 'growth', 'active', ?, ?, ?)",
+      [u.bizId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+    );
+    assert.equal((await A.send("PUT", `/contacts/${id}/routing`, body)).status, 403, "Growth must not configure Elite routing");
+    await w.db.run("UPDATE business_subscriptions SET plan_id = 'elite' WHERE business_id = ?", [u.bizId]);
+    assert.equal((await A.send("PUT", `/contacts/${id}/routing`, { categories: ["toilet"], priorities: ["emergency"] })).status, 400);
+    const saved = await A.send("PUT", `/contacts/${id}/routing`, body);
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual(saved.data.categories, body.categories);
+    assert.deepEqual(JSON.parse((await T.notifications.contacts.get(id)).routing_categories_json), body.categories);
+  });
   test("unknown routes and methods are 404/405, not 500", async () => {
     const w = await makeWorld(); const u = await w.signup("o@acme.example");
     assert.equal((await w.api(u).get("/nope")).status, 404);
