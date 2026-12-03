@@ -13,7 +13,8 @@ export function createContactService({ T, mailer, now = Date.now, cfg = {} }) {
   const C = { ...DEFAULTS, ...cfg };
   const iso = () => new Date(now()).toISOString();
   const state = (c) => (c.verified_at ? "verified" : c.simulated_verified_at ? "simulated_verified" : "unverified");
-  const view = (c) => ({ id: c.id, channel: c.channel, address: c.address, enabled: !!c.enabled, state: state(c), verifiedAt: c.verified_at ?? null, simulatedVerifiedAt: c.simulated_verified_at ?? null });
+  const view = (c) => ({ id: c.id, channel: c.channel, address: c.address, enabled: !!c.enabled, state: state(c), verifiedAt: c.verified_at ?? null, simulatedVerifiedAt: c.simulated_verified_at ?? null, routingCategories: safeList(c.routing_categories_json), routingPriorities: safeList(c.routing_priorities_json) });
+  const safeList = (value) => { try { const v = JSON.parse(value || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
   return {
     view,
