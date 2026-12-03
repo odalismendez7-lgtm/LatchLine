@@ -173,6 +173,28 @@ describe("paid lead-capture tier enforcement", () => {
     );
   }
 
+  test("Essential blocks Spanish chat before creating a conversation", async () => {
+    const { db, deps } = await setup();
+    await setPlan(db, "essential");
+    const r = await handleMessage(deps("acme-plumbing", { enforceTierEntitlements: true }), {
+      message: "Necesito ayuda con una fuga de agua en mi cocina"
+    });
+    assert.equal(r.persisted, false);
+    assert.equal(r.conversationId, null);
+    assert.match(r.reply, /English only/i);
+    assert.equal((await db.first("SELECT COUNT(*) AS n FROM conversations WHERE business_id = ?", ["acme-plumbing"])).n, 0);
+  });
+
+  test("Growth allows Spanish intake when the plan includes Spanish", async () => {
+    const { db, deps } = await setup();
+    await setPlan(db, "growth");
+    const r = await handleMessage(deps("acme-plumbing", { enforceTierEntitlements: true }), {
+      message: "Necesito ayuda con una fuga de agua en mi cocina"
+    });
+    assert.equal(r.persisted, true);
+    assert.match(r.reply, /nombre y apellido/i);
+  });
+
   test("Essential does not request or persist the advanced structured service address", async () => {
     const { db, deps, A } = await setup();
     await setPlan(db, "essential");
