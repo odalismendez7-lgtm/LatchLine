@@ -20,7 +20,7 @@ async function seed(db) {
 const lead = (o = {}) => ({ name: "Jane Doe", phone: "+15125550142", email: "jane@example.com", zip: "78701", issueCategory: "leak", issueText: "kitchen leak", urgency: "can_wait", preferredContact: "phone", ...o });
 
 describe("migrations", () => {
-  test("apply once and are idempotent", () => {
+  test("apply once and are idempotent", async () => {
     const db = new SqliteAdapter(":memory:");
     assert.deepEqual(migrate(db), ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql", "0014_seed_plan_catalogue.sql"]);
     assert.deepEqual(migrate(db), []);
@@ -254,7 +254,7 @@ describe("tenant entitlements and usage", () => {
   test("migrated Essential, Growth, and Elite tiers resolve their own feature bundles", async () => {
     const db = fresh(); const { A, B } = await seed(db);
     await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('acme-plumbing','essential','active','2026-12-03')");
-    await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('other-plumbing','growth','active','2026-12-03')");
+    await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('bravo-plumbing','growth','active','2026-12-03')");
     assert.deepEqual(await A.entitlements.resolve("languages"), { allowed: true, value: ["en"], source: "plan" });
     assert.deepEqual(await A.entitlements.resolve("staff_routing"), { allowed: true, value: "single", source: "plan" });
     assert.deepEqual(await B.entitlements.resolve("languages"), { allowed: true, value: ["en", "es"], source: "plan" });
