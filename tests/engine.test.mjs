@@ -186,6 +186,8 @@ describe("follow-up consent in the website chat", () => {
     assert.match(r.reply, /recorded your permission/i);
     assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 1);
     assert.equal((await A.followUps.consents.activeForLead(lead.id))[0].channel, "sms");
+    await handleMessage(d, { message: "Thanks", conversationId });
+    assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 1, "ordinary chat replies do not revoke consent before a follow-up is sent");
   });
 
   test("NO does not create a consent record", async () => {
