@@ -48,6 +48,9 @@ test("emergency safety and handoff cannot be disabled by plan or business overri
 });
 
 test("tier levels have precise customer-facing definitions", () => {
+  assert.match(PLAN_FEATURE_DEFINITIONS.website_receptionist, /payment-confirmed active subscription/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.emergency_safety, /remains available even when paid AI access is paused/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.emergency_handoff, /never claim a person was notified/i);
   assert.match(PLAN_FEATURE_DEFINITIONS.lead_capture.standard, /service category.*issue description.*urgency/i);
   assert.match(PLAN_FEATURE_DEFINITIONS.lead_capture.advanced, /structured service address/i);
   assert.match(PLAN_FEATURE_DEFINITIONS.follow_up.basic, /One configurable follow-up/i);
