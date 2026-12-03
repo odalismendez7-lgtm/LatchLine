@@ -378,7 +378,13 @@ export async function handleMessage(deps, input) {
   if (state.stage !== "done") {
     // ---------- collecting ----------
     const found = extractContact(message);
-    const foundAddress = state.captureAdvanced ? extractServiceAddress(message, { allowBare: state.awaiting === "address" }) : {};
+    const detectedAddress = extractServiceAddress(message, { allowBare: state.captureAdvanced && state.awaiting === "address" });
+    const foundAddress = state.captureAdvanced ? detectedAddress : {};
+    // Essential must not accidentally retain an explicitly labelled address inside the free-text issue field.
+    // Emergency text is preserved for safety and responder context.
+    const issueMessage = !state.captureAdvanced && !state.emergency && detectedAddress.addressLine1
+      ? message.replace(/(?:service |property )?address(?: is|:)\s*.+$/i, "").replace(/[,\s]+$/, "").trim()
+      : message;
     let consumed = Object.keys(found).length > 0 || Object.keys(foundAddress).length > 0 || asksForHuman;
     let changed = false;
     let forceNext = null;
@@ -426,7 +432,7 @@ export async function handleMessage(deps, input) {
         if (u && u !== state.slots.urgency) { state.slots.urgency = u; changed = true; consumed = true; }
       }
       if (!consumed && state.slots.issue && state.slots.issue !== NO_ISSUE_TEXT && aw !== "issue" && !safety.emergency && sig.wordCount >= 4 && !sig.question) {
-        state.slots.issue = sanitizeText(`${state.slots.issue} | Correction: ${message}`, { maxLength: MAX_ISSUE_CHARS });
+        state.slots.issue = sanitizeText(`${state.slots.issue} | Correction: ${issueMessage}`, { maxLength: MAX_ISSUE_CHARS });
         changed = true; consumed = true;
       }
     }
@@ -516,11 +522,11 @@ export async function handleMessage(deps, input) {
     const contactOnly = isMostlyContactData(message, found);
     if (!state.slots.issue) {
       const notDescription = nameIntro || bareName || privacyProbe || offTopic || INSTRUCTION_LIKE.test(message) || sig.smalltalkOnly || sig.noise || sig.confusion || sig.identity || sig.summaryAsk || (sig.angry && sig.wordCount <= 8) || sig.abandon || sig.reset || sig.actionAsk || sig.dontKnow && sig.wordCount <= 3 || sig.skip && sig.wordCount <= 4;
-      const firstFreeText = !asksForHuman && !state.awaiting && !kbHit && !contactOnly && !sig.question && !notDescription && (sig.wordCount >= 3 || (sig.wordCount >= 1 && hasProblemWord(message)));
+      const firstFreeText = !!issueMessage && !asksForHuman && !state.awaiting && !kbHit && !contactOnly && !sig.question && !notDescription && (sig.wordCount >= 3 || (sig.wordCount >= 1 && hasProblemWord(issueMessage)));
       const vagueOnly = sig.wordCount <= 2 && !hasProblemWord(message);
-      const answersIssue = state.awaiting === "issue" && !vagueOnly && !contactOnly && !sig.question && !asksForHuman && !notDescription && !(kbHit && sig.wordCount <= 6);
+      const answersIssue = state.awaiting === "issue" && !!issueMessage && !vagueOnly && !contactOnly && !sig.question && !asksForHuman && !notDescription && !(kbHit && sig.wordCount <= 6);
       if (answersIssue || safety.emergency || firstFreeText) {
-        state.slots.issue = sanitizeText(message, { maxLength: MAX_ISSUE_CHARS });
+        state.slots.issue = sanitizeText(issueMessage, { maxLength: MAX_ISSUE_CHARS });
         consumed = true;
         delete state.settled.issue;
       } else if (state.awaiting === "issue" && !asksForHuman) {
