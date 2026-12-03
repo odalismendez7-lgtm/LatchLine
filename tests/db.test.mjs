@@ -251,6 +251,18 @@ describe("tenant entitlements and usage", () => {
     assert.deepEqual(await A.entitlements.resolve("languages"), { allowed: true, value: ["en", "es"], source: "plan" });
     assert.deepEqual(await A.entitlements.resolve("analytics"), { allowed: true, value: "expanded", source: "plan" });
   });
+  test("migrated Essential, Growth, and Elite tiers resolve their own feature bundles", async () => {
+    const db = fresh(); const { A, B } = await seed(db);
+    await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('acme-plumbing','essential','active','2026-12-03')");
+    await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('other-plumbing','growth','active','2026-12-03')");
+    assert.deepEqual(await A.entitlements.resolve("languages"), { allowed: true, value: ["en"], source: "plan" });
+    assert.deepEqual(await A.entitlements.resolve("staff_routing"), { allowed: true, value: "single", source: "plan" });
+    assert.deepEqual(await B.entitlements.resolve("languages"), { allowed: true, value: ["en", "es"], source: "plan" });
+    assert.deepEqual(await B.entitlements.resolve("staff_routing"), { allowed: true, value: "multiple", source: "plan" });
+    assert.equal((await A.entitlements.resolve("emergency_safety")).allowed, true);
+    assert.equal((await B.entitlements.resolve("emergency_handoff")).allowed, true);
+    assert.equal((await A.entitlements.resolve("languages")).value.includes("es"), false, "one tenant's tier must not change another's language entitlement");
+  });
   test("usage increments atomically and idempotently by tenant and period; invalid input is rejected", async () => {
     const { A, B } = await seed(fresh());
     const ids = Array.from({ length: 10 }, (_, i) => `event_${String(i).padStart(12, "0")}`);
