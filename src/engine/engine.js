@@ -52,10 +52,11 @@ const TEXT = {
   aiDown: "I can't look that up right now.",
 };
 
-const ORDER = ["issue", "name", "phone", "zip", "address", "urgency"]; // street address is optional and may be skipped
-// In an emergency the way to reach the customer comes first (their name is the last thing that matters).
-const EMERGENCY_ORDER = ["issue", "phone", "zip", "name", "urgency"]; // emergencies never wait on an optional street address
-const orderFor = (state) => (state.emergency ? EMERGENCY_ORDER : state.captureAdvanced ? ORDER : ORDER.filter((k) => k !== "address"));
+const ORDER = ["issue", "name", "phone", "zip", "address", "urgency"]; // advanced intake; address remains optional
+const STANDARD_ORDER = ["issue", "phone", "urgency"]; // Essential: only the core service request and one contact method
+// In an emergency the way to reach the customer comes first; optional address never blocks safety.
+const EMERGENCY_ORDER = ["issue", "phone", "zip", "name", "urgency"];
+const orderFor = (state) => (state.emergency ? EMERGENCY_ORDER : state.captureAdvanced ? ORDER : STANDARD_ORDER);
 // How many times one question may be asked before the engine stops asking (so it can never loop).
 const MAX_ASKS = { issue: 3, name: 3, phone: 4, zip: 3, address: 3, urgency: 3 };
 const NO_ISSUE_TEXT = "(customer did not describe the problem)";
@@ -386,7 +387,7 @@ export async function handleMessage(deps, input) {
 
     if (found.phone) { state.slots.phone = found.phone; delete state.settled.phone; }
     if (found.email) { state.slots.email = found.email; delete state.settled.phone; }
-    if (found.zip) { state.slots.zip = found.zip; delete state.settled.zip; }
+    if (found.zip && state.captureAdvanced) { state.slots.zip = found.zip; delete state.settled.zip; }
     if (foundAddress.addressLine1) {
       for (const [key, value] of Object.entries(foundAddress)) state.slots[key] = value;
       state.slots.address = foundAddress.addressLine1;
