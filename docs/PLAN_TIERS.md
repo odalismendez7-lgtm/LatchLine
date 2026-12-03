@@ -66,7 +66,8 @@ The machine-readable definitions live in `src/billing/plans.js`. The database ca
 | Tenant-scoped entitlement lookup | Implemented; values support switches, capability levels, and language arrays |
 | Business overrides | Must not bypass missing/cancelled subscriptions or inactive plans |
 | Emergency safety and handoff | Platform-level guarantees, not overrideable by a tier |
-| Lead-capture foundations | Present, but advanced-field entitlement enforcement and full tier-specific intake behavior remain |
+| Essential lead capture | Live-mode intake resolves the tenant's lead_capture entitlement; Essential requests issue, one contact method, and urgency, derives a conservative plumbing issue category, and does not prompt for structured address/name/ZIP |
+| Growth and Elite lead capture | Advanced entitlement enables optional structured address capture plus explicit customer-provided preferred contact channel and preferred time; these preferences are persisted and read back |
 | Analytics tier access | Server-side paid-subscription gate and basic/expanded/advanced response shaping implemented; tests added, CI still pending |
 | Advanced analytics outcomes | Owner-entered won/lost counts exist; routing/follow-up outcome instrumentation remains unbuilt |
 | Spanish quality, automated follow-up, multiple/conditional routing, advanced analytics, expanded customization | Product work and verification still required |
@@ -104,7 +105,7 @@ The plan catalogue and entitlement resolver are foundations, not proof that ever
 - [x] Seeded plan rows and entitlement values; migration creates no subscriptions.
 - [x] Tenant-scoped default-deny entitlement resolution and platform-level emergency safety.
 - [x] Live-AI receptionist is fail-closed unless subscription status and billing period are valid.
-- [ ] Server-side entitlement enforcement for advanced lead-capture fields.
+- [x] Server-side lead_capture entitlement enforcement in live mode; Essential core intake and Growth/Elite advanced address/preference capture have unit tests added (CI still pending).
 - [ ] Spanish conversation behavior and native-speaker quality review.
 - [ ] Consent-aware follow-up scheduler, stop-on-reply/opt-out, and delivery receipts.
 - [ ] Multiple and conditional staff-routing execution with safe fallback.
