@@ -22,8 +22,15 @@ const lead = (o = {}) => ({ name: "Jane Doe", phone: "+15125550142", email: "jan
 describe("migrations", () => {
   test("apply once and are idempotent", () => {
     const db = new SqliteAdapter(":memory:");
-    assert.deepEqual(migrate(db), ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql"]);
+    assert.deepEqual(migrate(db), ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql", "0014_seed_plan_catalogue.sql"]);
     assert.deepEqual(migrate(db), []);
+    const plans = await db.all("SELECT id, display_price_cents, active FROM plans ORDER BY display_price_cents");
+    assert.deepEqual(plans, [
+      { id: "essential", display_price_cents: 10000, active: 1 },
+      { id: "growth", display_price_cents: 15000, active: 1 },
+      { id: "elite", display_price_cents: 20000, active: 1 },
+    ]);
+    assert.equal(await db.first("SELECT COUNT(*) AS count FROM business_subscriptions"), null, "catalogue migration must not assign or activate any business subscription");
   });
 });
 
