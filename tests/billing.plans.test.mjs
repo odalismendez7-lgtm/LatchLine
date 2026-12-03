@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLAN_CATALOG, getPlan, listPlans, USAGE_POLICY, resolveAlwaysOnFeature } from "../src/billing/plans.js";
+import { PLAN_CATALOG, PLAN_FEATURE_DEFINITIONS, getPlan, listPlans, USAGE_POLICY, resolveAlwaysOnFeature } from "../src/billing/plans.js";
 
 test("catalogue exposes the founder's three provisional monthly prices", () => {
   assert.deepEqual(listPlans().map((p) => [p.id, p.priceCents]), [
@@ -43,4 +43,28 @@ test("emergency safety and handoff cannot be disabled by plan or business overri
     });
   }
   assert.equal(resolveAlwaysOnFeature("advanced_analytics"), null);
+});
+
+test("tier levels have precise customer-facing definitions", () => {
+  assert.match(PLAN_FEATURE_DEFINITIONS.lead_capture.standard, /service category.*issue description.*urgency/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.lead_capture.advanced, /structured service address/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.follow_up.basic, /One configurable follow-up/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.follow_up.expanded, /Multiple configurable follow-up steps/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.follow_up.advanced, /Conditional follow-up paths/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.staff_routing.advanced, /service category and urgency/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.analytics.advanced, /reliably instrumented/i);
+  assert.match(PLAN_FEATURE_DEFINITIONS.languages.es, /native-speaker quality review/i);
+});
+
+test("tier feature levels progress without reducing core safety", () => {
+  assert.equal(PLAN_CATALOG.essential.features.follow_up, "basic");
+  assert.equal(PLAN_CATALOG.growth.features.follow_up, "expanded");
+  assert.equal(PLAN_CATALOG.elite.features.follow_up, "advanced");
+  assert.equal(PLAN_CATALOG.essential.features.staff_routing, "single");
+  assert.equal(PLAN_CATALOG.growth.features.staff_routing, "multiple");
+  assert.equal(PLAN_CATALOG.elite.features.staff_routing, "advanced");
+  for (const plan of listPlans()) {
+    assert.equal(plan.features.emergency_safety, true);
+    assert.equal(plan.features.emergency_handoff, true);
+  }
 });
