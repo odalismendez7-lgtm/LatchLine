@@ -76,7 +76,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         return { cancelled: r.changes };
       });
     },
-    async claimDue({ now = nowIso(), limit = 20 } = {}) {
+    async listDue({ now = nowIso(), limit = 20 } = {}) {
       const paid = await receptionistAccess(now);
       if (!paid?.allowed) {
         await guard(() => db.run("UPDATE follow_up_jobs SET status='cancelled', updated_at=? WHERE business_id=? AND status='queued'", [now, B]));
