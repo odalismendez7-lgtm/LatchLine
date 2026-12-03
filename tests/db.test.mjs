@@ -247,9 +247,13 @@ describe("tenant entitlements and usage", () => {
     await db.run("INSERT INTO plans (id,name,created_at) VALUES ('growth','Growth','2026-01-01')");
     await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','languages','[\"en\",\"es\"]')");
     await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','analytics','\"expanded\"')");
+    await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','disabled_feature','false')");
+    await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','empty_languages','[]')");
     await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('acme-plumbing','growth','active','2026-01-01')");
     assert.deepEqual(await A.entitlements.resolve("languages"), { allowed: true, value: ["en", "es"], source: "plan" });
     assert.deepEqual(await A.entitlements.resolve("analytics"), { allowed: true, value: "expanded", source: "plan" });
+    assert.equal((await A.entitlements.resolve("disabled_feature")).allowed, false);
+    assert.equal((await A.entitlements.resolve("empty_languages")).allowed, false);
   });
   test("migrated Essential, Growth, and Elite tiers resolve their own feature bundles", async () => {
     const db = fresh(); const { A, B } = await seed(db);
