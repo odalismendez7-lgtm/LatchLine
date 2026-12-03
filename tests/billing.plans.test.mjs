@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PLAN_CATALOG, PLAN_FEATURE_DEFINITIONS, getPlan, listPlans, USAGE_POLICY, resolveAlwaysOnFeature } from "../src/billing/plans.js";
+import { SqliteAdapter } from "../src/db/sqlite-adapter.js";
+import { migrate } from "../src/db/migrate-node.js";
 
 test("catalogue exposes the founder's three provisional monthly prices", () => {
   assert.deepEqual(listPlans().map((p) => [p.id, p.priceCents]), [
@@ -67,4 +69,22 @@ test("tier feature levels progress without reducing core safety", () => {
     assert.equal(plan.features.emergency_safety, true);
     assert.equal(plan.features.emergency_handoff, true);
   }
+});
+
+test("database catalogue exactly matches the source plan definitions", async () => {
+  const db = new SqliteAdapter(":memory:");
+  migrate(db);
+  for (const plan of listPlans()) {
+    const stored = await db.first("SELECT name, display_price_cents, currency, active FROM plans WHERE id = ?", [plan.id]);
+    assert.deepEqual(stored, {
+      name: plan.name,
+      display_price_cents: plan.priceCents,
+      currency: plan.currency,
+      active: 1,
+    });
+    const rows = await db.all("SELECT feature_key, value_json FROM plan_entitlements WHERE plan_id = ? ORDER BY feature_key", [plan.id]);
+    const persisted = Object.fromEntries(rows.map((row) => [row.feature_key, JSON.parse(row.value_json)]));
+    assert.deepEqual(persisted, plan.features, `${plan.id} database entitlements must match source catalogue`);
+  }
+  assert.equal((await db.first("SELECT COUNT(*) AS count FROM business_subscriptions")).count, 0);
 });
