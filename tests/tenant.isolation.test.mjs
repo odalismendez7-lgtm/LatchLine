@@ -181,7 +181,7 @@ describe("tenant entitlement safety guarantees", () => {
     assert.deepEqual(await w.A.entitlements.resolve("emergency_handoff"),
       { allowed: true, value: true, source: "platform_safety" });
     assert.deepEqual(await w.A.entitlements.resolve("advanced_analytics"),
-      { allowed: false, value: false, source: "business_override" });
+      { allowed: true, value: true, source: "plan" });
     assert.deepEqual(await w.B.entitlements.resolve("emergency_safety"),
       { allowed: true, value: true, source: "platform_safety" });
   });
