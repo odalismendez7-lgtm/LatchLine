@@ -57,3 +57,12 @@ A feature is **Done** only when it is implemented, tested (tests passing and rec
 - Added API tests for no subscription, expired billing period, and all three analytics levels; browser fixture now uses a test-only active Elite subscription.
 - The late-emergency-failure test now injects a fault at the atomic completion batch (after lead persistence) rather than at an unrelated database method. The legacy migration assertion includes migration 0014.
 - **Not verified yet:** current branch head has no recorded GitHub Actions run. Do not claim the new tests pass until CI is run successfully. Follow-up scheduling, Spanish review, multiple/conditional routing, advanced intake, and tier customization are still incomplete. Payment processing and trusted billing webhooks remain unconnected.
+
+
+### Paid lead-capture enforcement update (2026-12-03)
+
+- Live-AI widget requests now pass an explicit tier-enforcement flag into the conversation engine. Development/mock mode remains unchanged for demos and tests.
+- Essential resolves to core intake only: issue description, one contact method, urgency, and a conservative deterministic plumbing category. It does not prompt for or structurally persist customer name, ZIP, or street address as standard intake fields.
+- Growth and Elite resolve to advanced intake: optional structured service address plus explicitly volunteered contact preference (phone/text/email) and broad preferred time window. The engine does not infer an appointment or promise a booking.
+- The tenant lead repository validates allowed preference values and reads them back on create; emergency lead updates also synchronize these fields. Emergency safety and optional ZIP capture remain available independently of plan.
+- Added engine tests for Essential versus Growth behavior and preference persistence. **Not yet verified:** tests have not been executed on the latest commit; the available Actions run is from an older SHA. Manual browser review and full CI are still release gates.
