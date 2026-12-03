@@ -266,7 +266,10 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
       if (parts[0] === "contacts") {
         const C = createContactService({ T, mailer, now });
         switch (key) {
-          case "GET contacts": return out({ contacts: await C.list(), mode: mailer.simulated ? "simulated" : "real" });
+          case "GET contacts": {
+            const routing = await T.entitlements.resolve("staff_routing");
+            return out({ contacts: await C.list(), mode: mailer.simulated ? "simulated" : "real", routingLevel: routing.allowed ? routing.value : null });
+          }
           case "POST contacts": { const r = await C.add(actor, { channel: body.channel, address: body.address }); return r.ok ? out(r, 201) : err(r.code === "duplicate" ? 409 : 400, r.code); }
           case "DELETE contacts/:id": { const r = await C.remove(actor, id); return r.ok ? out(r) : err(404, "Not found"); }
           case "PATCH contacts/:id": { const r = await C.setEnabled(actor, id, body.enabled === true); return r.ok ? out(r) : err(404, "Not found"); }
