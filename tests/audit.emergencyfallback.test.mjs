@@ -34,15 +34,24 @@ test("an emergency reusing a key for a different message still gets safety guida
   await w.chat("my sink is leaking", "key-reused-abcdefgh");
   safe(await w.chat(GAS_EN, "key-reused-abcdefgh"));
 });
-test("an emergency whose key is still being processed gets safety guidance and does NOT claim it was definitely not saved", async () => {
+test("an emergency with the exact same request key and payload while processing gets the in-progress safety reply", async () => {
   const w = await world();
-  const first = await w.chat("my sink is leaking", "key-busy-abcdefgh"); assert.equal(first.status, 200);
-  // Build the in-progress state for the exact same request fingerprint.
-  const row = await w.db.first("SELECT payload_hash FROM chat_request_dedup WHERE business_id = 'acme' AND request_key = 'key-busy-abcdefgh'");
-  await w.db.run("UPDATE chat_request_dedup SET status = 'processing', response_json = NULL, claim_token = 'tok', updated_at = ? WHERE request_key = 'key-busy-abcdefgh'", [new Date(w.t).toISOString()]);
-  const r = await w.chat("my sink is leaking", "key-busy-abcdefgh"); assert.equal(r.status, 409, "non-emergency keeps the plain 409");
-  // an emergency with the same key is a different payload, so it is a key conflict, not in-progress: still must be safe
-  const e = await w.chat(GAS_EN, "key-busy-abcdefgh"); safe(e); assert.ok(row.payload_hash);
+  const key = "key-busy-abcdefgh";
+  const first = await w.chat(GAS_EN, key);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.urgent, true);
+
+  // Simulate a concurrent request whose matching claim is still owned by another attempt.
+  // Keep the original payload_hash so this reaches the in-progress branch, not key-conflict.
+  await w.db.run(
+    "UPDATE chat_request_dedup SET status = 'processing', response_json = NULL, claim_token = 'tok', updated_at = ? WHERE business_id = 'acme' AND request_key = ?",
+    [new Date(w.t).toISOString(), key]
+  );
+
+  const retry = await w.chat(GAS_EN, key);
+  safe(retry);
+  assert.match(retry.body.reply, /still being processed/i);
+  assert.doesNotMatch(retry.body.reply, /was not saved and nothing was sent/i);
 });
 test("the not-saved sentence follows the customer's language", async () => {
   const w = await world();
