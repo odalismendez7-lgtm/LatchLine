@@ -1,7 +1,7 @@
 name: Tests
 on:
   push:
-    branches: ["main", "stage-6-runtime-validation", "codex/latchline-completion"]
+    branches: ["main", "stage-6-runtime-validation", "codex/latchline-completion", "codex/stages-7-9-execution"]
   pull_request:
   workflow_dispatch:
 
