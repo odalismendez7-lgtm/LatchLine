@@ -190,8 +190,9 @@ describe("paid lead-capture tier enforcement", () => {
     assert.equal(lead.zip, null);
     assert.equal(lead.address_line1, null);
     assert.equal(lead.address_line2, null);
-    const category = await db.first("SELECT issue_category FROM leads WHERE business_id = ?", ["acme-plumbing"]);
-    assert.equal(category.issue_category, "toilet");
+    const issue = await db.first("SELECT issue_text, issue_category FROM leads WHERE business_id = ?", ["acme-plumbing"]);
+    assert.doesNotMatch(issue.issue_text, /123 Main St|10467|Bronx/i, "the optional address must not leak into Essential free-text intake");
+    assert.equal(issue.issue_category, "toilet");
     const preference = await db.first("SELECT preferred_contact, preferred_time FROM leads WHERE business_id = ?", ["acme-plumbing"]);
     assert.equal(preference.preferred_contact, null);
     assert.equal(preference.preferred_time, null);
