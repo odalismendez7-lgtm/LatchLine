@@ -250,9 +250,14 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
             try { access = await forBusiness(db, business.id).subscription.receptionistAccess(new Date(now()).toISOString()); }
             catch { return (await safetyFallback("unavailable", origin)) ?? json({ error: "Service temporarily unavailable", retryable: true }, 503, origin); }
             if (!access.allowed) {
-              return (await safetyFallback("subscription_paused", origin)) ?? json({
-                error: "Website assistant is paused", code: "subscription_inactive",
-              }, 402, origin, { "Cache-Control": "no-store" });
+              const emergency = await safetyFallback("subscription_paused", origin);
+              if (emergency) return json(emergency, 200, origin, { "Cache-Control": "no-store" });
+              return json({
+                reply: "This website’s AI assistant is currently paused. Please call the business directly for help.",
+                conversationId: null, urgent: false, leadStatus: "not_saved", persisted: false,
+                degraded: { database: false, ai: false }, mode,
+                notice: "The business subscription is inactive. No AI conversation was processed.",
+              }, 200, origin, { "Cache-Control": "no-store" });
             }
           }
 
