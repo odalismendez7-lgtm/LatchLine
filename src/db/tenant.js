@@ -438,8 +438,8 @@ export function forBusiness(db, businessId) {
     },
   });
 
-  const notifications = notificationsRepo(db, B, leads, async () => {
-    const paid = await subscription.receptionistAccess();
+  const notifications = notificationsRepo(db, B, leads, async (at) => {
+    const paid = await subscription.receptionistAccess(at);
     if (!paid.allowed) return { allowed: false, value: null };
     return entitlements.resolve("staff_routing");
   });
