@@ -85,7 +85,7 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
       });
     },
     async get(id) {
-      return guard(async () => (await db.first("SELECT id, channel, address, enabled, verified_at, simulated_verified_at FROM business_contacts WHERE id = ? AND business_id = ?", [id, B])) ?? null);
+      return guard(async () => (await db.first("SELECT id, channel, address, enabled, verified_at, simulated_verified_at, routing_categories_json, routing_priorities_json FROM business_contacts WHERE id = ? AND business_id = ?", [id, B])) ?? null);
     },
     async remove(id) {
       return guard(async () => {
