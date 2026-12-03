@@ -759,6 +759,23 @@ function contactAdvice(kb) {
   return SAY.noContactAdviceGeneric;
 }
 
+function issueCategoryFor(state) {
+  if (state.emergency?.categories?.[0]) return state.emergency.categories[0];
+  const issue = String(state.slots.issue ?? "").toLowerCase();
+  const rules = [
+    ["toilet", /\btoilet\b/],
+    ["faucet", /\b(?:faucet|tap)\b/],
+    ["drain", /\b(?:drain|clog(?:ged)?|blockage)\b/],
+    ["sink", /\bsink\b/],
+    ["shower", /\b(?:shower|bathtub|bath tub|tub)\b/],
+    ["water_heater", /\b(?:water heater|hot water tank)\b/],
+    ["pipe", /\b(?:pipe|water line|supply line)\b/],
+    ["leak", /\b(?:leak|leaking|dripping|drip)\b/],
+    ["water_pressure", /\bwater pressure\b/],
+  ];
+  return rules.find(([, pattern]) => pattern.test(issue))?.[0] ?? null;
+}
+
 const snapOf = (s) => ({ name: s.name ?? null, phone: s.phone ?? null, email: s.email ?? null, zip: s.zip ?? null, addressLine1: s.addressLine1 ?? null, addressLine2: s.addressLine2 ?? null, city: s.city ?? null, state: s.state ?? null, urgency: s.urgency ?? null, issue: s.issue ?? null, preferredContact: s.preferredContact ?? null, preferredTime: s.preferredTime ?? null });
 
 /** The lead row for the current conversation state. Missing details stay null: nothing is invented to fill a gap. */
@@ -770,7 +787,7 @@ function leadRecord(state, kb) {
   return {
     name: s.name ?? null, phone: s.phone ?? null, email: s.email ?? null, zip: s.zip ?? null,
     addressLine1: s.addressLine1 ?? null, addressLine2: s.addressLine2 ?? null, city: s.city ?? null, state: s.state ?? null,
-    issueCategory: state.emergency?.categories?.[0] ?? null,
+    issueCategory: issueCategoryFor(state),
     issueText: s.issue ?? null, urgency: s.urgency ?? null, preferredContact: s.preferredContact ?? null, preferredTime: s.preferredTime ?? null,
     emergency: !!state.emergency, emergencyCategories: state.emergency?.categories ?? [],
     zipInVerifiedArea: zipIn,
@@ -793,7 +810,7 @@ async function saveLead({ tenant, conv, state, kb }) {
     const r = await tenant.leads.create(conv.id, {
       name: s.name ?? null, phone: s.phone ?? null, email: s.email ?? null, zip: s.zip ?? null,
     addressLine1: s.addressLine1 ?? null, addressLine2: s.addressLine2 ?? null, city: s.city ?? null, state: s.state ?? null,
-      issueCategory: state.emergency?.categories?.[0] ?? null,
+      issueCategory: issueCategoryFor(state),
       issueText: s.issue, urgency: s.urgency ?? null, preferredContact: s.preferredContact ?? null, preferredTime: s.preferredTime ?? null,
       emergency: !!state.emergency, emergencyCategories: state.emergency?.categories ?? [],
       zipInVerifiedArea: zipIn,
