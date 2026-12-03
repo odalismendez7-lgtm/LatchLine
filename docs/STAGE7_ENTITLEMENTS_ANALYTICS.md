@@ -41,3 +41,20 @@ Status: **in progress; billing and hard plan enforcement are inactive.**
 - Emergency detection, safety replies, and human handoff are never gated by plan.
 - CI is green and code review is complete.
 - Billing and public plan enforcement remain off unless separately approved.
+
+## Founder-approved commercial direction (provisional)
+
+- Essential: $100/month (10,000 USD cents).
+- Growth: $150/month (15,000 USD cents).
+- Elite: $200/month (20,000 USD cents).
+- Prices are proposed launch positioning, not active offers and not yet validated against measured provider costs.
+- Do not advertise fixed conversation buckets. Track conversations, provider/model costs, latency, and failures internally. No overage billing or automatic hard cap is enabled.
+- A future fair-use policy must be transparent, abuse-resistant, and reviewed against measured costs before launch. No surprise charges.
+- The website receptionist, emergency safety guidance, and emergency human handoff are baseline capabilities on every tier. A plan must never disable emergency safety.
+- Higher tiers add expanded business capabilities; all tiers use the same core AI engine and safety layer.
+
+The source-of-truth provisional catalogue is `src/billing/plans.js`. It is descriptive configuration only: it does not seed or assign subscriptions, enable entitlements, gate requests, or activate billing.
+
+## Owner Control Center
+
+The separate founder-facing monitoring dashboard is specified in `docs/OWNER_CONTROL_CENTER.md`. It is a planned milestone, not an existing feature. Build it after the telemetry contracts and trustworthy operational data exist; do not display mock values as live metrics.
