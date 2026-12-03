@@ -84,6 +84,44 @@ export async function makeWorld({ devMode = false } = {}) {
   return { db, mailer, app, call, signup, login, api, seedLead };
 }
 
+test("analytics is paid and each plan receives only its contracted analytics detail", async () => {
+  const w = await makeWorld();
+  const u = await w.signup("tier-analytics@acme.example");
+  const A = w.api(u);
+  await w.seedLead(u.bizId, { issue: "kitchen leak" });
+  const query = "?from=2026-12-01&to=2026-12-31";
+
+  // A newly registered business has no subscription and cannot read analytics.
+  assert.equal((await A.get("/analytics" + query)).status, 402);
+
+  const assign = async (planId) => w.db.run(
+    "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?,?, 'active', ?, ?, ?)",
+    [u.bizId, planId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+  );
+  await assign("essential");
+  const essential = await A.get("/analytics" + query);
+  assert.equal(essential.status, 200, essential.text);
+  assert.equal(essential.data.analytics.tier, "basic");
+  assert.equal(essential.data.analytics.sampleSize, 1);
+  assert.ok(Array.isArray(essential.data.analytics.statuses));
+  assert.equal(Object.hasOwn(essential.data.analytics, "daily"), false);
+  assert.equal(Object.hasOwn(essential.data.analytics, "outcomes"), false);
+
+  await w.db.run("UPDATE business_subscriptions SET plan_id = 'growth' WHERE business_id = ?", [u.bizId]);
+  const growth = await A.get("/analytics" + query);
+  assert.equal(growth.status, 200, growth.text);
+  assert.equal(growth.data.analytics.tier, "expanded");
+  assert.ok(Array.isArray(growth.data.analytics.daily));
+  assert.ok(Array.isArray(growth.data.analytics.categories));
+  assert.equal(Object.hasOwn(growth.data.analytics, "outcomes"), false);
+
+  await w.db.run("UPDATE business_subscriptions SET plan_id = 'elite' WHERE business_id = ?", [u.bizId]);
+  const elite = await A.get("/analytics" + query);
+  assert.equal(elite.status, 200, elite.text);
+  assert.equal(elite.data.analytics.tier, "advanced");
+  assert.ok(elite.data.analytics.outcomes);
+});
+
 describe("website widget onboarding", () => {
   test("owner can read the public site key and manage only that business's HTTPS origins", async () => {
     const w = await makeWorld(); const u = await w.signup("widget-owner@acme.example"); const A = w.api(u);
