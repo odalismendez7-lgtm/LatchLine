@@ -61,7 +61,7 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
     async list() {
       return guard(() => db.all("SELECT id, channel, address, enabled, verified_at, simulated_verified_at, routing_categories_json, routing_priorities_json FROM business_contacts WHERE business_id = ? ORDER BY created_at, rowid", [B]));
     },
-    async setRouting(id, { categories, priorities }) {
+    async setRouting(id, { categories, priorities }, actor = "business_owner") {
       const validList = (value, allowed) => Array.isArray(value) && value.length > 0 && value.length <= 20
         && value.every((x) => typeof x === "string" && (x === "*" || allowed(x)));
       const categoryOk = (x) => /^[a-z][a-z0-9_]{0,39}$/.test(x);
@@ -76,7 +76,7 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
         );
         if (r.changes !== 1) throw new DbError("not_found", "contact not found for this business");
         await db.run("INSERT INTO audit_log (id, business_id, actor, action, target, detail, created_at) VALUES (?,?,?,?,?,?,?)",
-          [newId("aud"), B, "business_owner", "contact_routing_updated", id, json({ categories: [...new Set(categories)], priorities: [...new Set(priorities)] }), nowIso()]);
+          [newId("aud"), B, typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", "contact_routing_updated", id, json({ categories: [...new Set(categories)], priorities: [...new Set(priorities)] }), nowIso()]);
       });
     },
     async get(id) {
