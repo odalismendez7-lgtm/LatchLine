@@ -12,6 +12,7 @@ import { notificationsRepo, CONFIRMATION_WINDOW_MS } from "./notifications.js";
 import { membersRepo } from "./members.js";
 import { contactVerifyRepo } from "./contactVerify.js";
 import { dashboardRepo } from "./dashboard.js";
+import { followUpsRepo } from "./followups.js";
 
 // ---------- platform level (not tenant data): resolve a public site key ----------
 
@@ -132,6 +133,7 @@ export function forBusiness(db, businessId) {
         await db.batch([
           { sql: "INSERT INTO messages (id, business_id, conversation_id, role, content, meta, created_at) VALUES (?,?,?,?,?,?,?)", params: [id, B, conversationId, role, String(content).slice(0, 4000), json(meta), t] },
           { sql: "UPDATE conversations SET message_count = message_count + 1, updated_at = ? WHERE id = ? AND business_id = ?", params: [t, conversationId, B] },
+          { sql: "UPDATE follow_up_jobs SET status = 'cancelled', updated_at = ? WHERE business_id = ? AND conversation_id = ? AND status = 'queued' AND ? = 'customer'", params: [t, B, conversationId, role] },
         ]);
         return { id };
       });
@@ -443,5 +445,6 @@ export function forBusiness(db, businessId) {
     if (!paid.allowed) return { allowed: false, value: null };
     return entitlements.resolve("staff_routing");
   });
-  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), entitlements, subscription, notifications, members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
+  const followUps = followUpsRepo(db, B, subscription.receptionistAccess, entitlements.resolve);
+  return Object.freeze({ businessId: B, profile, conversations: Object.freeze(conversations), leads: Object.freeze(leads), knowledge: Object.freeze(knowledge), entitlements, subscription, notifications, followUps, members: membersRepo(db, B), contactVerify: contactVerifyRepo(db, B), dashboard: dashboardRepo(db, B) });
 }
