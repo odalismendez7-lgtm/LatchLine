@@ -155,3 +155,34 @@ describe("tenant isolation 3: every dashboard route over HTTP", () => {
     assert.equal((await W.api(a).get(`/leads/${lead.id}`)).data.lead.status, "new");
   });
 });
+
+
+describe("tenant entitlement safety guarantees", () => {
+  test("business overrides and inactive plans cannot disable emergency safety or handoff", async () => {
+    const w = await world();
+    const now = "2026-12-03T00:00:00.000Z";
+    await w.db.run(
+      "INSERT INTO plans (id, name, display_price_cents, currency, active, created_at) VALUES (?,?,?,?,?,?)",
+      ["test-plan", "Test Plan", 10000, "USD", 1, now]);
+    for (const [feature, value] of [["emergency_safety", false], ["emergency_handoff", false], ["advanced_analytics", true]]) {
+      await w.db.run("INSERT INTO plan_entitlements (plan_id, feature_key, value_json) VALUES (?,?,?)",
+        ["test-plan", feature, JSON.stringify(value)]);
+    }
+    await w.db.run(
+      "INSERT INTO business_subscriptions (business_id, plan_id, status, updated_at) VALUES (?,?,?,?)",
+      ["acme-plumbing", "test-plan", "active", now]);
+    for (const feature of ["emergency_safety", "emergency_handoff"]) {
+      await w.db.run(
+        "INSERT INTO business_entitlement_overrides (business_id, feature_key, value_json, updated_at) VALUES (?,?,?,?)",
+        ["acme-plumbing", feature, "false", now]);
+    }
+    assert.deepEqual(await w.A.entitlements.resolve("emergency_safety"),
+      { allowed: true, value: true, source: "platform_safety" });
+    assert.deepEqual(await w.A.entitlements.resolve("emergency_handoff"),
+      { allowed: true, value: true, source: "platform_safety" });
+    assert.deepEqual(await w.A.entitlements.resolve("advanced_analytics"),
+      { allowed: false, value: false, source: "business_override" });
+    assert.deepEqual(await w.B.entitlements.resolve("emergency_safety"),
+      { allowed: true, value: true, source: "platform_safety" });
+  });
+});
