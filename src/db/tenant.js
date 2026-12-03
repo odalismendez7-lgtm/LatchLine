@@ -178,10 +178,11 @@ export function forBusiness(db, businessId) {
           { sql: "INSERT INTO lead_events (id, business_id, lead_id, type, detail, created_at) VALUES (?,?,?,?,?,?)", params: [newId("evt"), B, id, "created", "{}", t] },
           audit("lead_created", id, { fields: Object.keys(lead) }),
         ]);
-        const back = await db.first("SELECT id, phone, email, name, address_line1, address_line2, city, state FROM leads WHERE id = ? AND business_id = ?", [id, B]);
+        const back = await db.first("SELECT id, phone, email, name, address_line1, address_line2, city, state, preferred_contact, preferred_time FROM leads WHERE id = ? AND business_id = ?", [id, B]);
         if (!back || back.id !== id || (lead.phone ?? null) !== back.phone || (lead.email ?? null) !== back.email
           || (lead.addressLine1 ?? null) !== back.address_line1 || (lead.addressLine2 ?? null) !== back.address_line2
-          || (lead.city ?? null) !== back.city || (lead.state ?? null) !== back.state) {
+          || (lead.city ?? null) !== back.city || (lead.state ?? null) !== back.state
+          || (lead.preferredContact ?? null) !== back.preferred_contact || (lead.preferredTime ?? null) !== back.preferred_time) {
           throw new DbError("not_persisted", "lead readback did not match what was written");
         }
         return { saved: true, id };
@@ -229,7 +230,7 @@ export function forBusiness(db, businessId) {
       // Text is stored well-formed (a lone UTF-16 half would be silently rewritten by the database and fail the read-back).
       patch = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, typeof v === "string" ? v.toWellFormed() : v]));
       // Defence in depth: the engine validates first, but this repository never trusts its caller's types or sizes.
-      const CAPS = { name: 100, phone: 20, email: 254, zip: 10, addressLine1: 160, addressLine2: 100, city: 100, state: 2, issueText: 2000, summary: 2000 };
+      const CAPS = { name: 100, phone: 20, email: 254, zip: 10, addressLine1: 160, addressLine2: 100, city: 100, state: 2, preferredContact: 16, preferredTime: 32, issueText: 2000, summary: 2000 };
       for (const [k, max] of Object.entries(CAPS)) {
         const v = patch[k];
         if (v !== undefined && v !== null && (typeof v !== "string" || v.length > max)) throw new DbError("invalid_data", `invalid ${k}`);
@@ -237,6 +238,8 @@ export function forBusiness(db, businessId) {
       for (const k of ["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state"]) if (typeof patch[k] === "string" && /[\u0000-\u001f\u007f]/.test(patch[k])) throw new DbError("invalid_data", `invalid ${k}`);
       if (typeof patch.email === "string" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patch.email)) throw new DbError("invalid_data", "invalid email");
       if (patch.state !== undefined && patch.state !== null && !/^[A-Z]{2}$/.test(patch.state)) throw new DbError("invalid_data", "invalid state");
+      if (patch.preferredContact !== undefined && patch.preferredContact !== null && !["phone", "text", "email"].includes(patch.preferredContact)) throw new DbError("invalid_data", "invalid preferredContact");
+      if (patch.preferredTime !== undefined && patch.preferredTime !== null && !["morning", "afternoon", "evening", "weekend", "weekday", "weekdays", "after work", "before work"].includes(patch.preferredTime)) throw new DbError("invalid_data", "invalid preferredTime");
       if (patch.urgency !== undefined && patch.urgency !== null && !["now", "can_wait"].includes(patch.urgency)) throw new DbError("invalid_data", "invalid urgency");
       if (patch.emergencyCategories !== undefined && (!Array.isArray(patch.emergencyCategories) || patch.emergencyCategories.length > 20 || patch.emergencyCategories.some((c) => typeof c !== "string" || !/^[a-z][a-z0-9_]{0,59}$/.test(c)))) throw new DbError("invalid_data", "invalid emergencyCategories");
       return guard(async () => {
@@ -252,7 +255,7 @@ export function forBusiness(db, businessId) {
             sets.push(`${col} = ?`); params.push(val); changed.push(col); expect[col] = val;
             if (["name", "phone", "email", "zip", "address_line1", "address_line2", "city", "state"].includes(col) && cur[col] != null) previous[col] = cur[col]; // an overwritten customer detail is never lost silently
           };
-          for (const col of ["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state", "urgency"]) if (patch[col] !== undefined) setCol(({ addressLine1: "address_line1", addressLine2: "address_line2", city: "city", state: "state" })[col] ?? col, patch[col]);
+          for (const col of ["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state", "urgency", "preferredContact", "preferredTime"]) if (patch[col] !== undefined) setCol(({ addressLine1: "address_line1", addressLine2: "address_line2", city: "city", state: "state", preferredContact: "preferred_contact", preferredTime: "preferred_time" })[col] ?? col, patch[col]);
           if (typeof patch.issueText === "string" && patch.issueText.trim()) setCol("issue_text", patch.issueText);
           if (typeof patch.summary === "string") setCol("summary", patch.summary);
           if ("zipInVerifiedArea" in patch) setCol("zip_in_verified_area", patch.zipInVerifiedArea ? "yes" : "unconfirmed");
