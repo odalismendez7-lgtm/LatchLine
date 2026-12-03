@@ -63,6 +63,9 @@ export const PLAN_CATALOG = Object.freeze({
 // Precise meaning of the tier values. These definitions are product
 // requirements, not a claim that every capability is already production-ready.
 export const PLAN_FEATURE_DEFINITIONS = Object.freeze({
+  website_receptionist: "Available only while a payment-confirmed active subscription has a valid current billing period.",
+  emergency_safety: "Deterministic emergency safety guidance remains available even when paid AI access is paused.",
+  emergency_handoff: "Human handoff is a baseline capability; never claim a person was notified unless delivery is confirmed.",
   lead_capture: Object.freeze({
     standard: "Capture service category, issue description, urgency, and one contact method.",
     advanced: "Capture the standard fields plus structured service address, preferred contact method, and preferred service window when supplied.",
