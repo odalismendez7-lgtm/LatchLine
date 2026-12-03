@@ -39,7 +39,7 @@ test("isolated backup/restore preserves schema, integrity, and tenant boundaries
     const migrationCount = await restored.first("SELECT COUNT(*) AS n FROM schema_migrations");
     assert.equal(migrationCount.n, 17, "all migrations remain recorded exactly once");
     const migrationNames = await restored.all("SELECT name FROM schema_migrations ORDER BY name");
-    assert.equal(new Set(migrationNames.map((r) => r.name)).size, 13);
+    assert.equal(new Set(migrationNames.map((r) => r.name)).size, 17);
 
     const tenantA = forBusiness(restored, "tenant-a");
     const tenantB = forBusiness(restored, "tenant-b");
