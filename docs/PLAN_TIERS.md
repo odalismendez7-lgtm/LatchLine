@@ -84,3 +84,32 @@ The machine-readable definitions live in `src/billing/plans.js`. The database ca
 ## Database behavior
 
 Migration 0014 creates or updates the three reusable plan rows and their entitlement values only. It does not insert a row into `business_subscriptions`, assign a customer, start a trial, activate billing, or create payment credentials. Plan catalogue rows being marked active means the definitions are available to the application; it does not mean any business has an active subscription.
+
+## Tier completion gates (must pass before a tier is sold)
+
+The plan catalogue and entitlement resolver are foundations, not proof that every listed capability is delivered. A capability is not considered included in a sellable tier until all of the following are true:
+
+1. Its server-side service checks the tenant's resolved entitlement; hiding a button in the browser is not enforcement.
+2. The service validates business-owned configuration and rejects cross-tenant identifiers.
+3. Success and failure outcomes are persisted accurately; no message, notification, appointment, or handoff is described as completed without provider confirmation.
+4. Automated tests cover every tier boundary, missing/cancelled/inactive subscription, explicit overrides, tenant isolation, retries, and provider/database failure paths.
+5. The business dashboard exposes only the settings and outcomes actually supported by that tier.
+6. Documentation and the feature-status table match the tested implementation.
+
+### Current release checklist
+
+- [x] Canonical Essential, Growth, Elite catalogue and provisional prices.
+- [x] Seeded plan rows and entitlement values; migration creates no subscriptions.
+- [x] Tenant-scoped default-deny entitlement resolution and platform-level emergency safety.
+- [x] Live-AI receptionist is fail-closed unless subscription status and billing period are valid.
+- [ ] Server-side entitlement enforcement for advanced lead-capture fields.
+- [ ] Spanish conversation behavior and native-speaker quality review.
+- [ ] Consent-aware follow-up scheduler, stop-on-reply/opt-out, and delivery receipts.
+- [ ] Multiple and conditional staff-routing execution with safe fallback.
+- [ ] Tier-specific customization controls and server-side validation.
+- [ ] Analytics entitlement enforcement and reliable routing/follow-up outcome instrumentation.
+- [ ] Full CI passing on the current branch head, plus manual browser/accessibility review.
+- [ ] Hosted D1/runtime verification and security review of the final integrated changes.
+- [ ] Trusted billing provider/webhook, checkout, and payment lifecycle verification before accepting money.
+
+Until every applicable release gate is checked, these are proposed plans and must not be advertised as fully delivered or sold.
