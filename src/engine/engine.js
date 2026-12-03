@@ -731,12 +731,13 @@ export async function handleMessage(deps, input) {
     const consentStop = /^(?:stop|unsubscribe|end|quit|cancel|opt[ -]?out)$/i.test(message.trim());
     let handledFollowUpConsentThisTurn = false;
     if (state.followUpConsentPending && !state.emergency && state.leadId) {
-      handledFollowUpConsentThisTurn = true;
       if (consentStop || consentNo) {
+        handledFollowUpConsentThisTurn = true;
         state.followUpConsentPending = false;
         state.followUpConsentHandled = true;
         parts.push(consentStop ? "Understood. No follow-up messages will be sent." : "No problem. We won't send you follow-up messages.");
       } else if (consentYes) {
+        handledFollowUpConsentThisTurn = true;
         const channel = state.followUpConsentChannel;
         const destination = channel === "sms" ? state.slots.phone : state.slots.email;
         try {
@@ -752,7 +753,9 @@ export async function handleMessage(deps, input) {
           parts.push("I couldn't record that permission, so no follow-up messages will be sent.");
         }
       } else {
-        parts.push(followUpConsentPrompt(state.followUpConsentChannel, isSpanishMessage(message)));
+        // A different message is not consent. Close the prompt and let the normal completed-lead handler answer it.
+        state.followUpConsentPending = false;
+        state.followUpConsentHandled = true;
       }
     }
     // ---------- already done: answer from verified knowledge only; no second lead for this conversation ----------
