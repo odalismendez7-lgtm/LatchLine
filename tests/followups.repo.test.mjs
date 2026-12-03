@@ -56,9 +56,11 @@ describe("consent-first follow-up foundation", () => {
     const { A, leadId, conversationId } = await world();
     await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
     await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW });
+    const job = (await A.followUps.listForLead(leadId))[0];
+    await db.run("UPDATE follow_up_jobs SET status='sent', sent_at=?, updated_at=? WHERE id=?", [NOW, NOW, job.id]);
     await A.conversations.addMessage(conversationId, { role: "customer", content: "Actually, I have another question", meta: {} });
-    assert.equal((await A.followUps.listForLead(leadId))[0].status, "cancelled");
-    assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 2, dueAt: "2026-12-05T12:00:00.000Z", now: NOW }), { scheduled: false, reason: "consent_required" });
+    assert.equal((await A.followUps.listForLead(leadId))[0].status, "sent");
+    assert.equal((await A.followUps.consents.activeForLead(leadId)).length, 0);
   });
   test("STOP-style customer message revokes consent and cancels queued jobs", async () => {
     const { A, leadId, conversationId } = await world();
