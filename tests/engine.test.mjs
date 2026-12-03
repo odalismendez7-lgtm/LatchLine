@@ -199,8 +199,9 @@ describe("paid lead-capture tier enforcement", () => {
     const { db, deps, A } = await setup();
     await setPlan(db, "growth");
     const d = deps("acme-plumbing", { enforceTierEntitlements: true });
-    let r = await handleMessage(d, { message: "my toilet is leaking, service address is 123 Main St, Apt 4, Bronx, NY 10467. Text me in the afternoon." });
+    let r = await handleMessage(d, { message: "my toilet is leaking" });
     const id = r.conversationId;
+    r = await handleMessage(d, { message: "service address is 123 Main St, Apt 4, Bronx, NY 10467. Text me in the afternoon.", conversationId: id });
     r = await handleMessage(d, { message: "Jane Doe", conversationId: id });
     r = await handleMessage(d, { message: "512-555-0142", conversationId: id });
     r = await handleMessage(d, { message: "it can wait", conversationId: id });
