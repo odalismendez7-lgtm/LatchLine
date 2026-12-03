@@ -55,7 +55,7 @@ const TEXT = {
 const ORDER = ["issue", "name", "phone", "zip", "address", "urgency"]; // street address is optional and may be skipped
 // In an emergency the way to reach the customer comes first (their name is the last thing that matters).
 const EMERGENCY_ORDER = ["issue", "phone", "zip", "name", "urgency"]; // emergencies never wait on an optional street address
-const orderFor = (state) => (state.emergency ? EMERGENCY_ORDER : ORDER);
+const orderFor = (state) => (state.emergency ? EMERGENCY_ORDER : state.captureAdvanced ? ORDER : ORDER.filter((k) => k !== "address"));
 // How many times one question may be asked before the engine stops asking (so it can never loop).
 const MAX_ASKS = { issue: 3, name: 3, phone: 4, zip: 3, address: 3, urgency: 3 };
 const NO_ISSUE_TEXT = "(customer did not describe the problem)";
@@ -108,7 +108,7 @@ function sanitizeState(raw) {
     turns: Number.isInteger(s.turns) ? Math.min(s.turns, 10000) : 0,
     contactStuck: !!s.contactStuck, nearLimitSaid: !!s.nearLimitSaid, abandoned: s.abandoned === true, lastReply: typeof s.lastReply === "string" ? s.lastReply.slice(0, 3000) : undefined,
     leadSnap: s.leadSnap && typeof s.leadSnap === "object" && !Array.isArray(s.leadSnap)
-      ? Object.fromEntries(["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state", "urgency", "issue"].map((k) => [k, typeof s.leadSnap[k] === "string" ? s.leadSnap[k].slice(0, 1200) : null])) : null,
+      ? Object.fromEntries(["name", "phone", "email", "zip", "addressLine1", "addressLine2", "city", "state", "urgency", "issue", "preferredContact", "preferredTime"].map((k) => [k, typeof s.leadSnap[k] === "string" ? s.leadSnap[k].slice(0, 1200) : null])) : null,
     alerted: !!s.alerted, contactNotified: !!s.contactNotified, contactRev: Number.isInteger(s.contactRev) ? Math.max(0, Math.min(s.contactRev, 100)) : 0, handoffQueued: !!s.handoffQueued, partialNoted: !!s.partialNoted,
   };
 }
@@ -178,7 +178,7 @@ function summaryText(state, { stageDone }) {
  * @param {string|null} [input.conversationId]
  */
 export async function handleMessage(deps, input) {
-  const { db, businessId, kb = null, router = null, pack = plumbingPack, showMockReplies = false } = deps;
+  const { db, businessId, kb = null, router = null, pack = plumbingPack, showMockReplies = false, enforceTierEntitlements = false } = deps;
 
   const norm = normalizeMessage(input?.message);
   if (!norm.ok) return { ok: false, error: `message_${norm.reason}` };
@@ -206,6 +206,16 @@ export async function handleMessage(deps, input) {
   }
 
   const state = sanitizeState(conv.state);
+  // The higher-tier intake fields are enabled only by the tenant's resolved
+  // plan entitlement in live mode. Development/test mode keeps the full demo flow.
+  let advancedLeadCapture = !enforceTierEntitlements;
+  if (enforceTierEntitlements) {
+    try {
+      const entitlement = await tenant.entitlements.resolve("lead_capture");
+      advancedLeadCapture = entitlement.allowed && entitlement.value === "advanced";
+    } catch { advancedLeadCapture = false; }
+  }
+  state.captureAdvanced = advancedLeadCapture;
   const degraded = { database: false, ai: false, notifications: false };
   const sig = analyze(message);
   const userFp = fingerprint(message);
@@ -367,7 +377,7 @@ export async function handleMessage(deps, input) {
   if (state.stage !== "done") {
     // ---------- collecting ----------
     const found = extractContact(message);
-    const foundAddress = extractServiceAddress(message, { allowBare: state.awaiting === "address" });
+    const foundAddress = state.captureAdvanced ? extractServiceAddress(message, { allowBare: state.awaiting === "address" }) : {};
     let consumed = Object.keys(found).length > 0 || Object.keys(foundAddress).length > 0 || asksForHuman;
     let changed = false;
     let forceNext = null;
@@ -381,6 +391,14 @@ export async function handleMessage(deps, input) {
       for (const [key, value] of Object.entries(foundAddress)) state.slots[key] = value;
       state.slots.address = foundAddress.addressLine1;
       delete state.settled.address;
+    }
+    if (state.captureAdvanced) {
+      // Store only explicit customer preferences, never infer a contact channel or appointment.
+      if (/\b(?:text|sms|text message)\s+(?:me|please)|\b(?:please )?send (?:me )?(?:a )?text\b/i.test(message)) state.slots.preferredContact = "text";
+      else if (/\b(?:call|phone)\s+(?:me|please)|\bplease call\b/i.test(message)) state.slots.preferredContact = "phone";
+      else if (/\bemail\s+(?:me|please)|\bplease email\b/i.test(message)) state.slots.preferredContact = "email";
+      const timePreference = /\b(morning|afternoon|evening|weekend|weekdays?|after work|before work)\b/i.exec(message);
+      if (timePreference) state.slots.preferredTime = timePreference[1].toLowerCase();
     }
     if ((found.phone && priorSlots.phone && priorSlots.phone !== found.phone) || (found.zip && priorSlots.zip && priorSlots.zip !== found.zip) || (found.email && priorSlots.email && priorSlots.email !== found.email) || (foundAddress.addressLine1 && priorSlots.addressLine1 && priorSlots.addressLine1 !== foundAddress.addressLine1)) changed = true;
     if (hasContact(state.slots)) state.contactStuck = false;
@@ -740,7 +758,7 @@ function contactAdvice(kb) {
   return SAY.noContactAdviceGeneric;
 }
 
-const snapOf = (s) => ({ name: s.name ?? null, phone: s.phone ?? null, email: s.email ?? null, zip: s.zip ?? null, addressLine1: s.addressLine1 ?? null, addressLine2: s.addressLine2 ?? null, city: s.city ?? null, state: s.state ?? null, urgency: s.urgency ?? null, issue: s.issue ?? null });
+const snapOf = (s) => ({ name: s.name ?? null, phone: s.phone ?? null, email: s.email ?? null, zip: s.zip ?? null, addressLine1: s.addressLine1 ?? null, addressLine2: s.addressLine2 ?? null, city: s.city ?? null, state: s.state ?? null, urgency: s.urgency ?? null, issue: s.issue ?? null, preferredContact: s.preferredContact ?? null, preferredTime: s.preferredTime ?? null });
 
 /** The lead row for the current conversation state. Missing details stay null: nothing is invented to fill a gap. */
 function leadRecord(state, kb) {
@@ -752,7 +770,7 @@ function leadRecord(state, kb) {
     name: s.name ?? null, phone: s.phone ?? null, email: s.email ?? null, zip: s.zip ?? null,
     addressLine1: s.addressLine1 ?? null, addressLine2: s.addressLine2 ?? null, city: s.city ?? null, state: s.state ?? null,
     issueCategory: state.emergency?.categories?.[0] ?? null,
-    issueText: s.issue ?? null, urgency: s.urgency ?? null, preferredContact: null, preferredTime: null,
+    issueText: s.issue ?? null, urgency: s.urgency ?? null, preferredContact: s.preferredContact ?? null, preferredTime: s.preferredTime ?? null,
     emergency: !!state.emergency, emergencyCategories: state.emergency?.categories ?? [],
     zipInVerifiedArea: zipIn,
     summary: `${who ? `${who}: ` : ""}${String(s.issue ?? "").slice(0, 200)}`,
@@ -775,7 +793,7 @@ async function saveLead({ tenant, conv, state, kb }) {
       name: s.name ?? null, phone: s.phone ?? null, email: s.email ?? null, zip: s.zip ?? null,
     addressLine1: s.addressLine1 ?? null, addressLine2: s.addressLine2 ?? null, city: s.city ?? null, state: s.state ?? null,
       issueCategory: state.emergency?.categories?.[0] ?? null,
-      issueText: s.issue, urgency: s.urgency ?? null, preferredContact: null, preferredTime: null,
+      issueText: s.issue, urgency: s.urgency ?? null, preferredContact: s.preferredContact ?? null, preferredTime: s.preferredTime ?? null,
       emergency: !!state.emergency, emergencyCategories: state.emergency?.categories ?? [],
       zipInVerifiedArea: zipIn,
       summary: `${who ? `${who}: ` : ""}${String(s.issue).slice(0, 200)}`,
