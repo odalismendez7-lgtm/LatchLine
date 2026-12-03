@@ -67,7 +67,7 @@ describe("enqueue", () => {
     await setup();
     await w.db.run(
       "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, 'growth', 'active', ?, ?, ?)",
-      ["acme-plumbing", "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+      ["acme-plumbing", "2026-11-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z", "2026-11-18T00:00:00.000Z"]
     );
     const { leadId, conversationId } = await w.mkLead(w.A);
     const r = await w.A.notifications.enqueueForLead({ leadId, conversationId, kind: "new_lead", priority: "normal", now: T0 });
