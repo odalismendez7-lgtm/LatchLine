@@ -59,7 +59,25 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
       });
     },
     async list() {
-      return guard(() => db.all("SELECT id, channel, address, enabled, verified_at, simulated_verified_at FROM business_contacts WHERE business_id = ? ORDER BY created_at, rowid", [B]));
+      return guard(() => db.all("SELECT id, channel, address, enabled, verified_at, simulated_verified_at, routing_categories_json, routing_priorities_json FROM business_contacts WHERE business_id = ? ORDER BY created_at, rowid", [B]));
+    },
+    async setRouting(id, { categories, priorities }) {
+      const validList = (value, allowed) => Array.isArray(value) && value.length > 0 && value.length <= 20
+        && value.every((x) => typeof x === "string" && (x === "*" || allowed(x)));
+      const categoryOk = (x) => /^[a-z][a-z0-9_]{0,39}$/.test(x);
+      const priorityOk = (x) => ["normal", "urgent"].includes(x);
+      if (!validList(categories, categoryOk) || !validList(priorities, priorityOk)) {
+        throw new DbError("invalid_data", "routing requires valid categories and normal/urgent priorities");
+      }
+      return guard(async () => {
+        const r = await db.run(
+          "UPDATE business_contacts SET routing_categories_json = ?, routing_priorities_json = ? WHERE id = ? AND business_id = ?",
+          [json([...new Set(categories)]), json([...new Set(priorities)]), id, B]
+        );
+        if (r.changes !== 1) throw new DbError("not_found", "contact not found for this business");
+        await db.run("INSERT INTO audit_log (id, business_id, actor, action, target, detail, created_at) VALUES (?,?,?,?,?,?,?)",
+          [newId("aud"), B, "business_owner", "contact_routing_updated", id, json({ categories: [...new Set(categories)], priorities: [...new Set(priorities)] }), nowIso()]);
+      });
     },
     async get(id) {
       return guard(async () => (await db.first("SELECT id, channel, address, enabled, verified_at, simulated_verified_at FROM business_contacts WHERE id = ? AND business_id = ?", [id, B])) ?? null);
@@ -87,11 +105,28 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
   };
 
   const sendable = () => guard(() => db.all(
-    "SELECT id, channel, address FROM business_contacts WHERE business_id = ? AND enabled = 1 AND (verified_at IS NOT NULL OR simulated_verified_at IS NOT NULL) ORDER BY channel, created_at", [B]));
+    "SELECT id, channel, address, routing_categories_json, routing_priorities_json FROM business_contacts WHERE business_id = ? AND enabled = 1 AND (verified_at IS NOT NULL OR simulated_verified_at IS NOT NULL) ORDER BY channel, created_at", [B]));
 
-  function pickRecipients(list, priority, routingLevel = "single") {
+  function pickRecipients(list, priority, routingLevel = "single", lead = null) {
     if (priority === "emergency") return list; // every verified channel, regardless of plan
-    if (routingLevel === "multiple" || routingLevel === "advanced") return list;
+    if (routingLevel === "advanced") {
+      const configured = list.filter((c) => {
+        const categories = parse(c.routing_categories_json, []);
+        const priorities = parse(c.routing_priorities_json, []);
+        return categories.length > 0 && priorities.length > 0;
+      });
+      if (configured.length) {
+        const matches = configured.filter((c) => {
+          const categories = parse(c.routing_categories_json, []);
+          const priorities = parse(c.routing_priorities_json, []);
+          return (categories.includes("*") || categories.includes(lead?.issue_category))
+            && (priorities.includes("*") || priorities.includes(priority));
+        });
+        return matches.length ? matches : list; // safe fallback: notify every verified destination
+      }
+      return list; // no rules configured yet: safe fallback to every verified destination
+    }
+    if (routingLevel === "multiple") return list;
     const email = list.find((c) => c.channel === "email");
     return email ? [email] : list.slice(0, 1);
   }
@@ -113,7 +148,10 @@ export function notificationsRepo(db, B, leadsRepo, resolveStaffRouting = null) 
             if (entitlement?.allowed && ["single", "multiple", "advanced"].includes(entitlement.value)) routingLevel = entitlement.value;
           } catch { /* fail closed to one verified destination */ }
         }
-        const recipients = pickRecipients(await sendable(), priority, routingLevel);
+        const available = await sendable();
+        const lead = priority === "emergency" ? null : await db.first(
+          "SELECT issue_category, urgency FROM leads WHERE id = ? AND business_id = ?", [leadId, B]);
+        const recipients = pickRecipients(available, priority, routingLevel, lead);
         const targets = recipients.length ? recipients : [{ id: null, channel: "none", address: null }];
         const max = priority === "emergency" ? EMERGENCY_MAX_ATTEMPTS : DEFAULT_MAX_ATTEMPTS;
         const stmts = [];
