@@ -387,7 +387,7 @@ export async function handleMessage(deps, input) {
 
     if (found.phone) { state.slots.phone = found.phone; delete state.settled.phone; }
     if (found.email) { state.slots.email = found.email; delete state.settled.phone; }
-    if (found.zip && state.captureAdvanced) { state.slots.zip = found.zip; delete state.settled.zip; }
+    if (found.zip && (state.captureAdvanced || state.emergency)) { state.slots.zip = found.zip; delete state.settled.zip; }
     if (foundAddress.addressLine1) {
       for (const [key, value] of Object.entries(foundAddress)) state.slots[key] = value;
       state.slots.address = foundAddress.addressLine1;
