@@ -30,7 +30,7 @@ describe("migrations", () => {
       { id: "growth", display_price_cents: 15000, active: 1 },
       { id: "elite", display_price_cents: 20000, active: 1 },
     ]);
-    assert.equal(await db.first("SELECT COUNT(*) AS count FROM business_subscriptions"), null, "catalogue migration must not assign or activate any business subscription");
+    assert.equal((await db.first("SELECT COUNT(*) AS count FROM business_subscriptions")).count, 0, "catalogue migration must not assign or activate any business subscription");
   });
 });
 
