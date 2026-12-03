@@ -56,7 +56,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
       const max = LEVEL_LIMITS[entitlement?.value];
       if (!entitlement?.allowed || !max || sequenceNo > max) return { scheduled: false, reason: "follow_up_not_included" };
       return guard(async () => {
-        const lead = await db.first("SELECT id, conversation_id, emergency, created_at FROM leads WHERE id = ? AND business_id = ?", [leadId, B]);
+        const lead = await db.first("SELECT id, conversation_id, emergency FROM leads WHERE id = ? AND business_id = ?", [leadId, B]);
         if (!lead || lead.emergency) return { scheduled: false, reason: "ineligible_lead" };
         const active = await db.all("SELECT id,channel,destination FROM follow_up_consents WHERE business_id = ? AND lead_id = ? AND revoked_at IS NULL", [B, leadId]);
         if (!active.length) return { scheduled: false, reason: "consent_required" };
@@ -72,8 +72,16 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
     },
     async cancelForCustomerReply(conversationId, now = nowIso()) {
       return guard(async () => {
-        const r = await db.run("UPDATE follow_up_jobs SET status='cancelled', updated_at=? WHERE business_id=? AND conversation_id=? AND status='queued'", [now, B, conversationId]);
-        return { cancelled: r.changes };
+        const sent = await db.first("SELECT 1 AS sent FROM follow_up_jobs WHERE business_id=? AND conversation_id=? AND status IN ('sent','delivered') AND sent_at IS NOT NULL AND sent_at<=? LIMIT 1", [B, conversationId, now]);
+        if (!sent) return { cancelled: 0, matched: false };
+        const lead = await db.first("SELECT lead_id FROM conversations WHERE id=? AND business_id=?", [conversationId, B]);
+        if (!lead?.lead_id) return { cancelled: 0, matched: false };
+        await db.batch([
+          { sql: "UPDATE follow_up_jobs SET status='cancelled', updated_at=? WHERE business_id=? AND conversation_id=? AND status='queued'", params: [now, B, conversationId] },
+          { sql: "UPDATE follow_up_consents SET revoked_at=? WHERE business_id=? AND lead_id=? AND revoked_at IS NULL", params: [now, B, lead.lead_id] },
+          { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", params: [newId("aud"), B, "customer", "follow_up_stopped_after_reply", lead.lead_id, json({ source: "customer_reply" }), now] },
+        ]);
+        return { cancelled: 1, matched: true };
       });
     },
     async listDue({ now = nowIso(), limit = 20 } = {}) {
@@ -86,7 +94,6 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         `SELECT j.* FROM follow_up_jobs j JOIN follow_up_consents c ON c.id=j.consent_id AND c.business_id=j.business_id
          JOIN leads l ON l.id=j.lead_id AND l.business_id=j.business_id
          WHERE j.business_id=? AND j.status='queued' AND j.due_at<=? AND c.revoked_at IS NULL AND l.emergency=0
-         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.business_id=j.business_id AND m.conversation_id=j.conversation_id AND m.role='customer' AND m.created_at>j.created_at)
          ORDER BY j.due_at LIMIT ?`, [B, now, Math.min(Math.max(1, limit | 0), 100)]));
     },
     async listForLead(leadId) {
