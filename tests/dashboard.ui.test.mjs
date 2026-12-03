@@ -84,6 +84,11 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
       await page.waitForSelector("text=Overview");
       bizId = (await srv.db.first("SELECT m.business_id id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = ?", [email])).id;
       assert.ok(bizId);
+      // Browser analytics assertions exercise the highest paid analytics tier.
+      await srv.db.run(
+        "INSERT INTO business_subscriptions (business_id, plan_id, status, period_start, period_end, updated_at) VALUES (?, 'elite', 'active', ?, ?, ?)",
+        [bizId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"]
+      );
       assert.equal(await page.evaluate(() => document.cookie), "", "session cookie is HttpOnly (invisible to scripts)");
       assert.equal(await page.evaluate(() => Object.keys(localStorage).length + Object.keys(sessionStorage).length), 0, "nothing stored in web storage");
     });
