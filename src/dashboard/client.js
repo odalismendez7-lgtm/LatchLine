@@ -280,15 +280,49 @@ async function vWidget() {
 }
 
 async function vSettings() {
-  const r = await api("GET", B("/settings")); const s = r.data.settings || {}; const w = can("settings.write");
-  const fr = await api("GET", B("/follow-ups/settings")); const fs = fr.ok ? fr.data.followUps : null;
+  const r = await api("GET", B("/settings"));
+  const s = r.data.settings || {};
+  const level = r.data.customizationLevel || "basic";
+  const expanded = level === "expanded" || level === "advanced";
+  const advanced = level === "advanced";
+  const w = can("settings.write");
+  const fr = await api("GET", B("/follow-ups/settings"));
+  const fs = fr.ok ? fr.data.followUps : null;
   const ta = (label, name, v, hint) => h("label", null, label, hint ? h("small", null, hint) : null, h("textarea", { name, rows: 2, maxlength: 600, disabled: !w }, v || ""));
-  const form = h("form", { onsubmit: async (e) => { e.preventDefault(); const v = vals(e.target);
-      const body = { confirm: v.confirm === "on", companyName: v.companyName, services: v.services.split("\n").map((x) => x.trim()).filter(Boolean), serviceAreaText: v.serviceAreaText, serviceZips: v.serviceZips.split(/[\s,]+/).filter(Boolean), hours: v.hours, holidayHours: v.holidayHours, afterHoursPolicy: v.afterHoursPolicy, pricing: v.pricing, diagnosticFee: v.diagnosticFee, emergencyFee: v.emergencyFee, appointments: v.appointments, humanEscalation: v.humanEscalation };
-      const x = await api("PUT", B("/settings"), body); if (x.ok) { toast("Saved. These details are now recorded as confirmed by you."); render(); } else toast((x.data.details || [say(x)]).join(" "), true); } },
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    const v = vals(e.target);
+    const body = { confirm: v.confirm === "on", companyName: v.companyName, greeting: v.greeting, contactPhone: v.contactPhone, contactEmail: v.contactEmail, hours: v.hours };
+    if (expanded) Object.assign(body, { services: v.services.split("\n").map((x) => x.trim()).filter(Boolean), serviceAreaText: v.serviceAreaText, serviceZips: v.serviceZips.split(/[\\s,]+/).filter(Boolean), holidayHours: v.holidayHours, afterHoursPolicy: v.afterHoursPolicy, humanEscalation: v.humanEscalation, conversationTone: v.conversationTone });
+    if (advanced) Object.assign(body, { pricing: v.pricing, diagnosticFee: v.diagnosticFee, emergencyFee: v.emergencyFee, appointments: v.appointments });
+    const x = await api("PUT", B("/settings"), body);
+    if (x.ok) { toast("Saved. These details are now recorded as confirmed by you."); render(); }
+    else toast((x.data.details || [say(x)]).join(" "), true);
+  } },
+    h("p", { class: "muted" }, "Customization included with your ", level, " plan."),
     h("label", null, "Company name", h("input", { name: "companyName", value: s.companyName || "", maxlength: 100, disabled: !w })),
-    ta("Services offered (one per line)", "services", (s.services || []).join("\n")), ta("Service area description", "serviceAreaText", s.serviceAreaText), ta("Service area ZIP codes (comma or space separated)", "serviceZips", (s.serviceZips || []).join(", ")),
-    ta("Business hours", "hours", s.hours), ta("Holiday hours", "holidayHours", s.holidayHours), ta("After-hours policy", "afterHoursPolicy", s.afterHoursPolicy), ta("Pricing policy", "pricing", s.pricing), ta("Diagnostic fee policy", "diagnosticFee", s.diagnosticFee), ta("Emergency fee policy", "emergencyFee", s.emergencyFee), ta("Appointment policy", "appointments", s.appointments), ta("When a person should take over", "humanEscalation", s.humanEscalation),
+    ta("Approved customer greeting", "greeting", s.greeting),
+    ta("Business hours", "hours", s.hours),
+    h("label", null, "Contact phone", h("input", { name: "contactPhone", value: s.contactPhone || "", maxlength: 600, disabled: !w })),
+    h("label", null, "Contact email", h("input", { name: "contactEmail", type: "email", value: s.contactEmail || "", maxlength: 600, disabled: !w })),
+    expanded ? [
+      ta("Services offered (one per line)", "services", (s.services || []).join("\n")),
+      ta("Service area description", "serviceAreaText", s.serviceAreaText),
+      ta("Service area ZIP codes (comma or space separated)", "serviceZips", (s.serviceZips || []).join(", ")),
+      ta("Holiday hours", "holidayHours", s.holidayHours),
+      ta("After-hours policy", "afterHoursPolicy", s.afterHoursPolicy),
+      ta("When a person should take over", "humanEscalation", s.humanEscalation),
+      h("label", null, "Conversation tone", h("select", { name: "conversationTone", disabled: !w },
+        h("option", { value: "professional", selected: (s.conversationTone || "professional") === "professional" }, "Professional"),
+        h("option", { value: "friendly", selected: s.conversationTone === "friendly" }, "Friendly"),
+        h("option", { value: "concise", selected: s.conversationTone === "concise" }, "Concise")))
+    ] : null,
+    advanced ? [
+      ta("Pricing policy (only confirmed prices)", "pricing", s.pricing),
+      ta("Diagnostic fee policy", "diagnosticFee", s.diagnosticFee),
+      ta("Emergency fee policy", "emergencyFee", s.emergencyFee),
+      ta("Appointment policy", "appointments", s.appointments)
+    ] : null,
     w ? [h("label", { class: "inline" }, h("input", { type: "checkbox", name: "confirm", required: true }), " I confirm these details are accurate. LATCHLINE will only tell customers what is confirmed here."), h("button", { class: "btn primary", type: "submit" }, "Save settings")] : h("p", { class: "muted" }, "Your role can view but not change settings."));
   const followUpControls = fs?.allowed ? h("section", { class: "subsection" },
     h("h3", null, "Service follow-up timing"),
