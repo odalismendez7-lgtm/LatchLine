@@ -34,7 +34,11 @@ export async function dispatchFollowUps({ followUps, provider, now = () => new D
       continue;
     }
     try {
-      await followUps.recordAccepted(job.id, job.lease_token, { providerId: "mock-follow-up", providerMessageId: result.providerMessageId, now: now() });
+      const recorded = await followUps.recordAccepted(job.id, job.lease_token, { providerId: "mock-follow-up", providerMessageId: result.providerMessageId, now: now() });
+      if (recorded?.accepted !== true || recorded?.delivered !== false) {
+        summary.errors.push("acceptance_recording_failed");
+        continue;
+      }
       summary.accepted += 1;
     } catch {
       // Provider acceptance may have happened, but never claim it was recorded.
@@ -49,8 +53,8 @@ export async function dispatchFollowUps({ followUps, provider, now = () => new D
           const recorded = await followUps.recordDelivery(job.id, { delivered: true, now: now() });
           if (recorded.matched) summary.delivered += 1;
         } else if (receipt?.status === "failed") {
-          await followUps.recordDelivery(job.id, { delivered: false, code: safeCode(receipt.code), now: now() });
-          summary.failed += 1;
+          const recorded = await followUps.recordDelivery(job.id, { delivered: false, code: safeCode(receipt.code), now: now() });
+          if (recorded.matched) summary.failed += 1;
         }
       } catch { summary.errors.push("mock_receipt_failed"); }
     }
