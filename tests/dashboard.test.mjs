@@ -597,6 +597,10 @@ describe("dashboard features", () => {
   });
   test("settings: require explicit confirmation, store owner-verified facts, validate, and show who confirmed", async () => {
     const w = await makeWorld(); const u = await w.signup("o@acme.example"); const A = w.api(u);
+    await w.db.run(
+      "INSERT INTO business_subscriptions (business_id,plan_id,status,period_start,period_end,updated_at) VALUES (?,'elite','active',?,?,?)",
+      [u.bizId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T00:00:00.000Z"],
+    );
     assert.equal((await A.send("PUT", "/settings", { hours: "Mon–Fri 8–5" })).status, 400);
     assert.equal((await A.get("/settings")).data.settings.hours, "");
     const r = await A.send("PUT", "/settings", { confirm: true, companyName: "Acme Pro Plumbing", hours: "Mon–Fri 8–5", services: ["Drain cleaning", "Water heaters"], serviceAreaText: "Springfield area", serviceZips: ["62701", "62702"], afterHoursPolicy: "Emergencies only after 6pm", pricing: "Quoted after inspection" });
