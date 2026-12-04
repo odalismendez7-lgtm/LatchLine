@@ -281,6 +281,7 @@ async function vWidget() {
 
 async function vSettings() {
   const r = await api("GET", B("/settings")); const s = r.data.settings || {}; const w = can("settings.write");
+  const fr = await api("GET", B("/follow-ups/settings")); const fs = fr.ok ? fr.data.followUps : null;
   const ta = (label, name, v, hint) => h("label", null, label, hint ? h("small", null, hint) : null, h("textarea", { name, rows: 2, maxlength: 600, disabled: !w }, v || ""));
   const form = h("form", { onsubmit: async (e) => { e.preventDefault(); const v = vals(e.target);
       const body = { confirm: v.confirm === "on", companyName: v.companyName, services: v.services.split("\n").map((x) => x.trim()).filter(Boolean), serviceAreaText: v.serviceAreaText, serviceZips: v.serviceZips.split(/[\s,]+/).filter(Boolean), hours: v.hours, holidayHours: v.holidayHours, afterHoursPolicy: v.afterHoursPolicy, pricing: v.pricing, diagnosticFee: v.diagnosticFee, emergencyFee: v.emergencyFee, appointments: v.appointments, humanEscalation: v.humanEscalation };
@@ -289,8 +290,23 @@ async function vSettings() {
     ta("Services offered (one per line)", "services", (s.services || []).join("\n")), ta("Service area description", "serviceAreaText", s.serviceAreaText), ta("Service area ZIP codes (comma or space separated)", "serviceZips", (s.serviceZips || []).join(", ")),
     ta("Business hours", "hours", s.hours), ta("Holiday hours", "holidayHours", s.holidayHours), ta("After-hours policy", "afterHoursPolicy", s.afterHoursPolicy), ta("Pricing policy", "pricing", s.pricing), ta("Diagnostic fee policy", "diagnosticFee", s.diagnosticFee), ta("Emergency fee policy", "emergencyFee", s.emergencyFee), ta("Appointment policy", "appointments", s.appointments), ta("When a person should take over", "humanEscalation", s.humanEscalation),
     w ? [h("label", { class: "inline" }, h("input", { type: "checkbox", name: "confirm", required: true }), " I confirm these details are accurate. LATCHLINE will only tell customers what is confirmed here."), h("button", { class: "btn primary", type: "submit" }, "Save settings")] : h("p", { class: "muted" }, "Your role can view but not change settings."));
+  const followUpControls = fs?.allowed ? h("section", { class: "subsection" },
+    h("h3", null, "Service follow-up timing"),
+    h("p", { class: "muted" }, "Your ", fs.level, " plan includes ", fs.delaysMinutes.length, " follow-up step(s). Enter minutes after the customer gives explicit permission. Minimum 5 minutes; maximum 30 days; each step must be later than the previous one."),
+    h("form", { class: "inline-form", onsubmit: async (e) => {
+      e.preventDefault();
+      const raw = vals(e.target).delaysMinutes || "";
+      const delaysMinutes = raw.split(",").map((x) => Number(x.trim()));
+      if (delaysMinutes.some((x) => !Number.isInteger(x))) { toast("Enter whole minutes separated by commas.", true); return; }
+      const x = await api("PUT", B("/follow-ups/settings"), { delaysMinutes });
+      if (x.ok) { toast("Follow-up timing saved."); render(); } else toast(say(x), true);
+    } },
+      h("label", null, "Minutes after consent (comma-separated)", h("input", { name: "delaysMinutes", value: fs.delaysMinutes.join(", "), inputmode: "numeric", pattern: "[0-9, ]+", maxlength: 80, disabled: !w, required: true })),
+      w ? h("button", { class: "btn", type: "submit" }, "Save follow-up timing") : null),
+    h("p", { class: "muted" }, fs.customized ? "Custom timing is saved for this business." : "Using the plan defaults. Saving here changes timing for this business only."),
+  ) : h("p", { class: "muted" }, "Follow-up timing controls are available when this business has an active paid plan with follow-up included.");
   const conf = Object.entries(s.confirmedBy || {});
-  return h("section", null, h("h2", null, "Business settings"), form, conf.length ? h("details", null, h("summary", null, "Who confirmed what"), h("ul", { class: "plain" }, conf.map(([k, v]) => h("li", null, k.replace(/_/g, " ") + " — " + v.by + " on " + fmt(v.at))))) : null);
+  return h("section", null, h("h2", null, "Business settings"), form, followUpControls, conf.length ? h("details", null, h("summary", null, "Who confirmed what"), h("ul", { class: "plain" }, conf.map(([k, v]) => h("li", null, k.replace(/_/g, " ") + " — " + v.by + " on " + fmt(v.at))))) : null);
 }
 async function vContacts() {
   const r = await api("GET", B("/contacts")); const list = r.data.contacts || []; const w = can("contacts.write");
