@@ -72,3 +72,14 @@ A feature is **Done** only when it is implemented, tested (tests passing and rec
 - Server-side language entitlement is now checked before a non-emergency Spanish conversation is created: Essential returns a fixed English-only plan notice without persisting a conversation; Growth and Elite can use the existing Spanish deterministic intake. Emergency detection bypasses this plan language restriction so safety handling is never blocked. Native-speaker quality review remains pending.
 
 - Growth normal-lead notifications now use the tenant's active paid `staff_routing` entitlement to fan out to all configured, verified business contact destinations. Essential and missing/expired subscriptions fall back to one verified destination; emergency notifications continue to every verified channel regardless of plan. Elite category/urgency assignment rules and named staff configuration are still not implemented.
+
+
+### Tier implementation verification (2026-12-04)
+
+- Essential, Growth, and Elite catalogue entries and their server-side entitlements are implemented. Pricing remains provisional: Essential $100/month, Growth $150/month, Elite $200/month.
+- Essential core lead intake and single-destination routing; Growth advanced lead capture, English/Spanish, and multiple verified staff destinations; Elite category/urgency routing with tenant-scoped rules and safe all-verified fallback are implemented.
+- Tier-specific customization is enforced by the API: Essential business identity, greeting, contact details and hours; Growth adds service list/area, holiday and after-hours policy, human escalation and bounded conversation tone; Elite adds pricing/fee and appointment policies.
+- Explicit customer YES now queues the plan's follow-up sequence (Essential 1, Growth 3, Elite 5). Businesses can configure tenant-scoped timings within tier limits. Elite can configure up to ten category/status conditional paths; matching branches are selected at consent time. The dispatcher remains mock-only and rejects real providers before claiming jobs.
+- Elite analytics includes recipient-level staff notification and consented follow-up outcomes by channel/status. It does not expose recipient addresses or message content.
+- **Verified CI:** GitHub Actions run [47278959006](https://github.com/odalismendez7-lgtm/LatchLine/actions/runs/47278959006) on commit `c09ef79f6a10da47c2846cb2ab461c5cea571637` passed: **1,384 tests passed, 0 failed**, including browser tests with Playwright/Chromium and migration/runtime checks.
+- This verifies the code/test suite on the Stage 7–9 branch, not hosted Cloudflare D1, real AI quality, real email/SMS delivery, provider webhooks, checkout, or trusted billing lifecycle. Those remain release gates and require separate approvals. PR #6 remains draft and unmerged; no production deployment or live sends were performed.
