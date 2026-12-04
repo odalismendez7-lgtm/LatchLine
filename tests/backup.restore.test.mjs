@@ -18,7 +18,7 @@ test("isolated backup/restore preserves schema, integrity, and tenant boundaries
   try {
     source = new SqliteAdapter(sourcePath);
     const applied = migrate(source);
-    assert.equal(applied.length, 18, "expected the complete current migration set");
+    assert.equal(applied.length, 19, "expected the complete current migration set");
 
     const now = "2026-11-30T00:00:00.000Z";
     source.exec("INSERT INTO businesses (id, name, industry, site_key, created_at) VALUES ('tenant-a', 'Synthetic A Plumbing', 'plumbing', 'sk_synthetic_tenant_a_0001', '" + now + "')");
@@ -37,9 +37,9 @@ test("isolated backup/restore preserves schema, integrity, and tenant boundaries
     assert.deepEqual(await restored.all("PRAGMA foreign_key_check"), []);
 
     const migrationCount = await restored.first("SELECT COUNT(*) AS n FROM schema_migrations");
-    assert.equal(migrationCount.n, 18, "all migrations remain recorded exactly once");
+    assert.equal(migrationCount.n, 19, "all migrations remain recorded exactly once");
     const migrationNames = await restored.all("SELECT name FROM schema_migrations ORDER BY name");
-    assert.equal(new Set(migrationNames.map((r) => r.name)).size, 18);
+    assert.equal(new Set(migrationNames.map((r) => r.name)).size, 19);
 
     const tenantA = forBusiness(restored, "tenant-a");
     const tenantB = forBusiness(restored, "tenant-b");
