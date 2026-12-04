@@ -733,3 +733,45 @@ test("lead deletion is tenant-scoped and cannot erase another business's lead", 
   const row = await w.db.first("SELECT id FROM leads WHERE id = ? AND business_id = ?", [leadId, b.bizId]);
   assert.ok(row, "lead belonging to business B must remain intact");
 });
+
+
+describe("tier-specific follow-up timing settings", () => {
+  test("paid plan owners can read defaults and save business-only timing", async () => {
+    const w = await makeWorld();
+    const u = await w.signup("follow-settings@acme.example");
+    const now = "2026-12-03T12:00:00.000Z";
+    await w.db.run(
+      "INSERT INTO business_subscriptions (business_id,plan_id,status,period_start,period_end,updated_at) VALUES (?, 'growth','active',?,?,?)",
+      [u.bizId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", now],
+    );
+    const A = w.api(u);
+    const initial = await A.get("/follow-ups/settings");
+    assert.equal(initial.status, 200);
+    assert.equal(initial.data.followUps.level, "expanded");
+    assert.deepEqual(initial.data.followUps.delaysMinutes, [1440, 4320, 10080]);
+    const saved = await A.send("PUT", "/follow-ups/settings", { delaysMinutes: [60, 180, 360] });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.data.followUps.delaysMinutes, [60, 180, 360]);
+    assert.equal(saved.data.followUps.customized, true);
+    assert.equal((await A.send("PUT", "/follow-ups/settings", { delaysMinutes: [60, 60, 360] })).status, 400);
+  });
+
+  test("missing paid subscription cannot configure follow-up timing", async () => {
+    const w = await makeWorld();
+    const u = await w.signup("unpaid-follow-settings@acme.example");
+    const A = w.api(u);
+    const read = await A.get("/follow-ups/settings");
+    assert.equal(read.status, 200);
+    assert.equal(read.data.followUps.allowed, false);
+    assert.equal((await A.send("PUT", "/follow-ups/settings", { delaysMinutes: [1440] })).status, 402);
+  });
+
+  test("follow-up timing settings cannot be read or changed across tenants", async () => {
+    const w = await makeWorld();
+    const a = await w.signup("follow-owner-a@acme.example");
+    const b = await w.signup("follow-owner-b@other.example");
+    const path = `/api/biz/${b.bizId}/follow-ups/settings`;
+    assert.equal((await w.call("GET", path, { cookie: a.cookie })).status, 404);
+    assert.equal((await w.call("PUT", path, { cookie: a.cookie, csrf: a.csrf, body: { delaysMinutes: [1440] } })).status, 404);
+  });
+});
