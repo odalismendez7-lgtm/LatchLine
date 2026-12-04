@@ -37,7 +37,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         const params = [now, leadId, B, ...(whereChannel ? [channel] : [])];
         await db.batch([
           { sql: `UPDATE follow_up_consents SET revoked_at = ? WHERE lead_id = ? AND business_id = ? AND revoked_at IS NULL${whereChannel}`, params },
-          { sql: `UPDATE follow_up_jobs SET status='cancelled', updated_at=? WHERE lead_id=? AND business_id=? AND status='queued'${whereChannel}`, params: [now, leadId, B, ...(whereChannel ? [channel] : [])] },
+          { sql: `UPDATE follow_up_jobs SET status='cancelled', lease_token=NULL, lease_until=NULL, updated_at=? WHERE lead_id=? AND business_id=? AND status IN ('queued','sending')${whereChannel}`, params: [now, leadId, B, ...(whereChannel ? [channel] : [])] },
           { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", params: [newId("aud"), B, "customer", "follow_up_opt_out", leadId, json({ channel }), now] },
         ]);
       });
@@ -78,7 +78,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         const lead = await db.first("SELECT lead_id FROM conversations WHERE id=? AND business_id=?", [conversationId, B]);
         if (!lead?.lead_id) return { cancelled: 0, matched: false };
         await db.batch([
-          { sql: "UPDATE follow_up_jobs SET status='cancelled', updated_at=? WHERE business_id=? AND conversation_id=? AND status='queued'", params: [now, B, conversationId] },
+          { sql: "UPDATE follow_up_jobs SET status='cancelled', lease_token=NULL, lease_until=NULL, updated_at=? WHERE business_id=? AND conversation_id=? AND status IN ('queued','sending')", params: [now, B, conversationId] },
           { sql: "UPDATE follow_up_consents SET revoked_at=? WHERE business_id=? AND lead_id=? AND revoked_at IS NULL", params: [now, B, lead.lead_id] },
           { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", params: [newId("aud"), B, "customer", "follow_up_stopped_after_reply", lead.lead_id, json({ source: "customer_reply" }), now] },
         ]);
