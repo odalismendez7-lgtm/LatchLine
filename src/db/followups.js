@@ -23,6 +23,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         if (existing?.revoked_at === null) return { id: existing.id, existing: true };
         const id = newId("fuc");
         await db.batch([
+          ...(existing?.id ? [{ sql: "UPDATE follow_up_jobs SET status='cancelled', lease_token=NULL, lease_until=NULL, updated_at=? WHERE business_id=? AND consent_id=? AND status IN ('queued','sending')", params: [now, B, existing.id] }] : []),
           { sql: "INSERT INTO follow_up_consents (id,business_id,lead_id,channel,destination,consent_method,granted_at,revoked_at) VALUES (?,?,?,?,?,?,?,NULL) ON CONFLICT(business_id,lead_id,channel,destination) DO UPDATE SET consent_method=excluded.consent_method, granted_at=excluded.granted_at, revoked_at=NULL", params: [id, B, leadId, channel, destination, method, now] },
           { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", params: [newId("aud"), B, "customer", "follow_up_consent_granted", leadId, json({ channel, method }), now] },
         ]);
@@ -62,7 +63,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         if (!active.length) return { scheduled: false, reason: "consent_required" };
         let created = 0;
         for (const c of active) {
-          const key = `followup:${leadId}:${c.channel}:${c.destination}:${sequenceNo}`;
+          const key = `followup:${leadId}:${c.channel}:${c.destination}:${c.granted_at}:${sequenceNo}`;
           const r = await db.run("INSERT INTO follow_up_jobs (id,business_id,lead_id,conversation_id,consent_id,channel,recipient,sequence_no,due_at,status,idempotency_key,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?) ON CONFLICT(business_id,idempotency_key) DO NOTHING",
             [newId("fuj"), B, leadId, lead.conversation_id, c.id, c.channel, c.destination, sequenceNo, dueAt, key, now, now]);
           created += r.changes;
@@ -93,8 +94,8 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
       return guard(async () => db.all(
         `SELECT j.* FROM follow_up_jobs j JOIN follow_up_consents c ON c.id=j.consent_id AND c.business_id=j.business_id
          JOIN leads l ON l.id=j.lead_id AND l.business_id=j.business_id
-         WHERE j.business_id=? AND j.status='queued' AND j.due_at<=? AND c.revoked_at IS NULL AND l.emergency=0
-         ORDER BY j.due_at LIMIT ?`, [B, now, Math.min(Math.max(1, limit | 0), 100)]));
+         WHERE j.business_id=? AND j.status='queued' AND COALESCE(j.next_attempt_at,j.due_at)<=? AND c.revoked_at IS NULL AND l.emergency=0
+         ORDER BY COALESCE(j.next_attempt_at,j.due_at), j.created_at LIMIT ?`, [B, now, Math.min(Math.max(1, limit | 0), 100)]));
     },
     async listForLead(leadId) {
       return guard(() => db.all("SELECT id,channel,sequence_no,due_at,status,last_error FROM follow_up_jobs WHERE business_id=? AND lead_id=? ORDER BY sequence_no,created_at", [B, leadId]));
