@@ -53,7 +53,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
     async getSchedule({ now = nowIso() } = {}) {
       if (!Number.isFinite(Date.parse(now))) throw new DbError("invalid_data", "invalid follow-up schedule time");
       const paid = await receptionistAccess(now);
-      if (!paid?.allowed) return { allowed: false, reason: "subscription_inactive", level: null, delaysMinutes: [] };
+      if (!paid?.allowed) return { allowed: false, reason: "subscription_inactive", level: null, delaysMinutes: [], paths: [] };
       const entitlement = await resolveEntitlement("follow_up");
       const defaults = {
         basic: [24 * 60],
@@ -61,30 +61,60 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         advanced: [24 * 60, 3 * 24 * 60, 7 * 24 * 60, 14 * 24 * 60, 30 * 24 * 60],
       };
       const allowed = entitlement?.allowed ? defaults[entitlement.value] : null;
-      if (!allowed) return { allowed: false, reason: "follow_up_not_included", level: null, delaysMinutes: [] };
-      const row = await db.first("SELECT delays_minutes_json FROM follow_up_settings WHERE business_id = ?", [B]);
+      if (!allowed) return { allowed: false, reason: "follow_up_not_included", level: null, delaysMinutes: [], paths: [] };
+      const row = await db.first("SELECT delays_minutes_json, paths_json FROM follow_up_settings WHERE business_id = ?", [B]);
       let delays = allowed;
+      let paths = [];
       if (row) {
         try {
           const stored = JSON.parse(row.delays_minutes_json);
           if (Array.isArray(stored) && stored.length === allowed.length
             && stored.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > stored[i - 1]))) delays = stored;
         } catch { /* corrupted configuration safely falls back to tier defaults */ }
+        if (entitlement.value === "advanced") {
+          try {
+            const storedPaths = JSON.parse(row.paths_json || "[]");
+            if (Array.isArray(storedPaths) && storedPaths.length <= 10 && storedPaths.every((p) =>
+              p && typeof p === "object" && !Array.isArray(p)
+              && typeof p.category === "string" && (/^[a-z0-9_-]{1,40}$/.test(p.category) || p.category === "*")
+              && Array.isArray(p.statuses) && p.statuses.length > 0 && p.statuses.length <= 4
+              && p.statuses.every((s) => ["new", "contacted", "won", "lost", "*"].includes(s))
+              && Array.isArray(p.delaysMinutes) && p.delaysMinutes.length === allowed.length
+              && p.delaysMinutes.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > p.delaysMinutes[i - 1])))) {
+              paths = storedPaths;
+            }
+          } catch { /* malformed stored branches are ignored safely */ }
+        }
       }
-      return { allowed: true, level: entitlement.value, delaysMinutes: [...delays], customized: !!row };
+      return { allowed: true, level: entitlement.value, delaysMinutes: [...delays], paths, customized: !!row };
     },
-    async setSchedule({ delaysMinutes, actor = "business_owner", now = nowIso() } = {}) {
+    async setSchedule({ delaysMinutes, paths, actor = "business_owner", now = nowIso() } = {}) {
       const current = await this.getSchedule({ now });
       if (!current.allowed) return { saved: false, reason: current.reason };
       if (!Array.isArray(delaysMinutes) || delaysMinutes.length !== current.delaysMinutes.length
         || !delaysMinutes.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > delaysMinutes[i - 1]))) {
         throw new DbError("invalid_data", "follow-up delays must be increasing minute values within the plan allowance");
       }
+      let nextPaths = current.paths;
+      if (paths !== undefined) {
+        if (current.level !== "advanced" || !Array.isArray(paths) || paths.length > 10) {
+          throw new DbError("invalid_data", "conditional follow-up paths are available only on Elite");
+        }
+        const valid = paths.every((p) => p && typeof p === "object" && !Array.isArray(p)
+          && typeof p.category === "string" && (/^[a-z0-9_-]{1,40}$/.test(p.category) || p.category === "*")
+          && Array.isArray(p.statuses) && p.statuses.length > 0 && p.statuses.length <= 4
+          && p.statuses.every((s) => ["new", "contacted", "won", "lost", "*"].includes(s))
+          && Array.isArray(p.delaysMinutes) && p.delaysMinutes.length === current.delaysMinutes.length
+          && p.delaysMinutes.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > p.delaysMinutes[i - 1])));
+        const keys = paths.map((p) => `${p.category}:${[...p.statuses].sort().join(",")}`);
+        if (!valid || new Set(keys).size !== keys.length) throw new DbError("invalid_data", "each Elite path needs a unique category/status match and valid increasing delays");
+        nextPaths = paths.map((p) => ({ category: p.category, statuses: [...p.statuses], delaysMinutes: [...p.delaysMinutes] }));
+      }
       await db.batch([
-        { sql: "INSERT INTO follow_up_settings (business_id,delays_minutes_json,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET delays_minutes_json=excluded.delays_minutes_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at",
-          params: [B, json(delaysMinutes), typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", now] },
+        { sql: "INSERT INTO follow_up_settings (business_id,delays_minutes_json,paths_json,updated_by,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET delays_minutes_json=excluded.delays_minutes_json,paths_json=excluded.paths_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at",
+          params: [B, json(delaysMinutes), json(nextPaths), typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", now] },
         { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)",
-          params: [newId("aud"), B, typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", "follow_up_schedule_updated", B, json({ sequenceCount: delaysMinutes.length }), now] },
+          params: [newId("aud"), B, typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", "follow_up_schedule_updated", B, json({ sequenceCount: delaysMinutes.length, conditionalPathCount: nextPaths.length }), now] },
       ]);
       return { saved: true, ...(await this.getSchedule({ now })) };
     },
@@ -92,7 +122,15 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
       if (!Number.isFinite(Date.parse(now))) throw new DbError("invalid_data", "invalid follow-up schedule time");
       const config = await this.getSchedule({ now });
       if (!config.allowed) return { scheduled: false, reason: config.reason, created: 0 };
-      const delays = delaysMinutes ?? config.delaysMinutes;
+      let delays = delaysMinutes ?? config.delaysMinutes;
+      let selectedPath = null;
+      if (delaysMinutes === null && config.level === "advanced" && config.paths.length) {
+        const lead = await db.first("SELECT issue_category, status FROM leads WHERE id = ? AND business_id = ?", [leadId, B]);
+        if (lead) selectedPath = config.paths.find((p) =>
+          (p.category === "*" || p.category === String(lead.issue_category || "unspecified").toLowerCase())
+          && (p.statuses.includes("*") || p.statuses.includes(lead.status))) ?? null;
+        if (selectedPath) delays = selectedPath.delaysMinutes;
+      }
       if (!Array.isArray(delays) || delays.length !== config.delaysMinutes.length
         || !delays.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > delays[i - 1]))) {
         throw new DbError("invalid_data", "follow-up delays must be increasing minute values within the plan allowance");
@@ -104,7 +142,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         if (!result.scheduled && result.reason) return { scheduled: created > 0, created, reason: result.reason };
         created += result.created ?? 0;
       }
-      return { scheduled: created > 0, created, sequences: delays.length };
+      return { scheduled: created > 0, created, sequences: delays.length, matchedPath: selectedPath ? { category: selectedPath.category, statuses: selectedPath.statuses } : null };
     },
     async schedule({ leadId, sequenceNo = 1, dueAt, now = nowIso() }) {
       if (!Number.isInteger(sequenceNo) || sequenceNo < 1 || sequenceNo > 5 || !Number.isFinite(Date.parse(dueAt)) || !Number.isFinite(Date.parse(now))) throw new DbError("invalid_data", "invalid follow-up schedule");
