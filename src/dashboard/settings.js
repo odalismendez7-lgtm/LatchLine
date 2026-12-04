@@ -29,7 +29,9 @@ export function applySettings({ kb, business, input, userId, nowIso, customizati
   };
   const allowed = allowedByTier[customizationLevel];
   if (!allowed) return { ok: false, errors: ["customization is not included in this plan"] };
-  const forbidden = Object.keys(input).filter((key) => !allowed.has(key));
+  // Business identity is always resolved from the authorized route, never from a request body.
+  // Ignore these legacy spoofing fields (covered by tenant-isolation tests) rather than treating them as settings.
+  const forbidden = Object.keys(input).filter((key) => !allowed.has(key) && !["businessId", "business_id"].includes(key));
   if (forbidden.length) return { ok: false, errors: [`Your plan does not include these settings: ${forbidden.join(", ")}`] };
 
   const doc = kb ? structuredClone(kb) : { schemaVersion: 1, businessId: business.id, businessName: business.name, industry: business.industry, facts: {} };
