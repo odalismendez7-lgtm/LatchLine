@@ -306,10 +306,13 @@ describe("tenant analytics", () => {
     await db.run("UPDATE leads SET created_at = '2026-11-11T12:00:00.000Z', status = 'new' WHERE id = ?", [second.id]);
     const result = await A.dashboard.analytics({ from: "2026-11-01", to: "2026-11-30" });
     assert.equal(result.sampleSize, 2);
-    assert.deepEqual(result.outcomes, { won: 1, lost: 0, sampleSize: 1 });
+    assert.deepEqual(result.outcomes, { won: 1, lost: 0, sampleSize: 1, staffRouting: [], followUps: [] });
     assert.deepEqual(result.daily, [{ date: "2026-11-10", leads: 1 }, { date: "2026-11-11", leads: 1 }]);
     assert.deepEqual(result.categories.map((x) => x.category), ["drain", "leak"]);
-    assert.equal((await B.dashboard.analytics({ from: "2026-11-01", to: "2026-11-30" })).sampleSize, 1);
+    const otherAnalytics = await B.dashboard.analytics({ from: "2026-11-01", to: "2026-11-30" });
+    assert.equal(otherAnalytics.sampleSize, 1);
+    assert.deepEqual(otherAnalytics.outcomes.staffRouting, []);
+    assert.deepEqual(otherAnalytics.outcomes.followUps, []);
     assert.match(result.methodology, /no revenue or job value is inferred/i);
   });
   test("rejects impossible, reversed, and oversized date ranges", async () => {
