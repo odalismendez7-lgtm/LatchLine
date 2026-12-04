@@ -255,7 +255,7 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
         }
         case "PUT follow-ups/settings": {
           try {
-            const followUps = await T.followUps.setSchedule({ delaysMinutes: body.delaysMinutes, actor, now: new Date(now()).toISOString() });
+            const followUps = await T.followUps.setSchedule({ delaysMinutes: body.delaysMinutes, paths: body.paths, actor, now: new Date(now()).toISOString() });
             if (!followUps.saved) return err(402, followUps.reason || "subscription_inactive");
             return out({ ok: true, followUps });
           } catch (e) {
