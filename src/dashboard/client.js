@@ -332,10 +332,16 @@ async function vSettings() {
       const raw = vals(e.target).delaysMinutes || "";
       const delaysMinutes = raw.split(",").map((x) => Number(x.trim()));
       if (delaysMinutes.some((x) => !Number.isInteger(x))) { toast("Enter whole minutes separated by commas.", true); return; }
-      const x = await api("PUT", B("/follow-ups/settings"), { delaysMinutes });
+      const body = { delaysMinutes };
+      if (fs.level === "advanced") {
+        try { body.paths = JSON.parse(vals(e.target).paths || "[]"); }
+        catch { toast("Elite paths must be valid JSON.", true); return; }
+      }
+      const x = await api("PUT", B("/follow-ups/settings"), body);
       if (x.ok) { toast("Follow-up timing saved."); render(); } else toast(say(x), true);
     } },
       h("label", null, "Minutes after consent (comma-separated)", h("input", { name: "delaysMinutes", value: fs.delaysMinutes.join(", "), inputmode: "numeric", pattern: "[0-9, ]+", maxlength: 80, disabled: !w, required: true })),
+      fs.level === "advanced" ? h("label", null, "Elite conditional paths (JSON)", h("small", null, "Each path matches a service category and lead status. Use * to match any. Each path needs five increasing delays in minutes. Example: [{\"category\":\"drain\",\"statuses\":[\"new\"],\"delaysMinutes\":[1440,4320,10080,20160,43200]}]"), h("textarea", { name: "paths", rows: 6, maxlength: 3000, disabled: !w }, JSON.stringify(fs.paths || [], null, 2))) : null,
       w ? h("button", { class: "btn", type: "submit" }, "Save follow-up timing") : null),
     h("p", { class: "muted" }, fs.customized ? "Custom timing is saved for this business." : "Using the plan defaults. Saving here changes timing for this business only."),
   ) : h("p", { class: "muted" }, "Follow-up timing controls are available when this business has an active paid plan with follow-up included.");
