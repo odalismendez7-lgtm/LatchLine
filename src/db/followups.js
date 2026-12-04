@@ -180,7 +180,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         const result = await db.batch([
           { sql: "UPDATE follow_up_jobs SET status=?,delivered_at=?,last_error=?,updated_at=? WHERE business_id=? AND provider_id=? AND provider_message_id=? AND status='sent'",
             params: [delivered ? "delivered" : "failed", delivered ? now : null, delivered ? null : safe, now, B, providerId, providerMessageId] },
-          { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) SELECT ?,?, 'system', ?, id, ?, ? FROM follow_up_jobs WHERE business_id=? AND provider_id=? AND provider_message_id=? AND status=? AND updated_at=?",
+          { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) SELECT ?,?, 'system', ?, id, ?, ? FROM follow_up_jobs WHERE changes()=1 AND business_id=? AND provider_id=? AND provider_message_id=? AND status=? AND updated_at=?",
             params: [newId("aud"), B, delivered ? "follow_up_delivered" : "follow_up_delivery_failed", json({ code: delivered ? null : safe }), now, B, providerId, providerMessageId, delivered ? "delivered" : "failed", now] },
         ]);
         return { matched: result[0].changes === 1, delivered: result[0].changes === 1 && delivered };
