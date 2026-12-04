@@ -102,4 +102,59 @@ describe("consent-first follow-up foundation", () => {
     assert.deepEqual(await A.followUps.listDue({ now: "2026-12-04T13:00:00.000Z" }), []);
     assert.equal((await A.followUps.listForLead(leadId))[0].status, "cancelled");
   });
+  test("leases due jobs once and separates provider acceptance from confirmed delivery", async () => {
+    const { A, leadId } = await world();
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: NOW, now: NOW });
+    const claimed = await A.followUps.claimDue({ now: NOW });
+    assert.equal(claimed.length, 1);
+    assert.equal(claimed[0].status, "sending");
+    assert.equal((await A.followUps.claimDue({ now: NOW })).length, 0, "a second worker cannot claim the active lease");
+    assert.deepEqual(await A.followUps.recordAccepted(claimed[0].id, claimed[0].lease_token, { providerMessageId: "provider-msg-1", now: NOW }), { accepted: true, delivered: false });
+    assert.equal((await A.followUps.listForLead(leadId))[0].status, "sent");
+    assert.deepEqual(await A.followUps.recordDelivery(claimed[0].id, { delivered: true, now: NOW }), { matched: true, delivered: true });
+    assert.equal((await A.followUps.listForLead(leadId))[0].status, "delivered");
+  });
+
+  test("retries only explicit retryable failures with bounded attempts", async () => {
+    const { A, leadId } = await world();
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: NOW, now: NOW });
+    const [first] = await A.followUps.claimDue({ now: NOW });
+    const failure = await A.followUps.recordFailure(first.id, first.lease_token, { code: "temporary_provider_error", retryable: true, now: NOW });
+    assert.equal(failure.requeued, true);
+    assert.ok(Date.parse(failure.nextAttemptAt) > Date.parse(NOW));
+    assert.equal((await A.followUps.claimDue({ now: NOW })).length, 0);
+    const [second] = await A.followUps.claimDue({ now: failure.nextAttemptAt });
+    assert.equal(second.attempts, 2);
+    assert.equal((await A.followUps.recordFailure(second.id, second.lease_token, { code: "invalid_destination", retryable: false, now: failure.nextAttemptAt })).requeued, false);
+    assert.equal((await A.followUps.listForLead(leadId))[0].status, "failed");
+  });
+
+  test("re-consent creates a new scheduling epoch without reviving old queued jobs", async () => {
+    const { A, leadId } = await world();
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-04T12:00:00.000Z", now: NOW });
+    await A.followUps.consents.revoke({ leadId, channel: "sms", now: NOW });
+    const later = "2026-12-05T12:00:00.000Z";
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: later });
+    assert.deepEqual(await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: "2026-12-06T12:00:00.000Z", now: later }), { scheduled: true, created: 1 });
+    const jobs = await A.followUps.listForLead(leadId);
+    assert.equal(jobs.length, 2);
+    assert.equal(jobs.filter((j) => j.status === "cancelled").length, 1);
+    assert.equal(jobs.filter((j) => j.status === "queued").length, 1);
+  });
+
+  test("expired sending lease is not blindly resent because provider acceptance is unknown", async () => {
+    const { A, leadId } = await world();
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await A.followUps.schedule({ leadId, sequenceNo: 1, dueAt: NOW, now: NOW });
+    const [claimed] = await A.followUps.claimDue({ now: NOW, leaseMs: 5000 });
+    const later = "2026-12-03T12:01:00.000Z";
+    assert.equal((await A.followUps.claimDue({ now: later })).length, 0);
+    const [job] = await A.followUps.listForLead(leadId);
+    assert.equal(job.status, "failed");
+    assert.equal(job.last_error, "delivery_unknown");
+  });
+
 });
