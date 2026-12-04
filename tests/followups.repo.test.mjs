@@ -63,6 +63,44 @@ describe("consent-first follow-up foundation", () => {
       "2026-12-03T13:00:00.000Z", "2026-12-03T15:00:00.000Z", "2026-12-03T18:00:00.000Z",
     ]);
   });
+  test("Elite selects a conditional follow-up branch by service category and lead status", async () => {
+    const { A, leadId } = await world("elite");
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    const base = [1440, 4320, 10080, 20160, 43200];
+    const branch = [120, 240, 480, 960, 1920];
+    const saved = await A.followUps.setSchedule({
+      delaysMinutes: base,
+      paths: [{ category: "leak", statuses: ["new"], delaysMinutes: branch }],
+      actor: "owner-test",
+      now: NOW,
+    });
+    assert.equal(saved.saved, true);
+    assert.equal(saved.paths.length, 1);
+    const result = await A.followUps.scheduleDefaultSequence({ leadId, now: NOW });
+    assert.equal(result.created, 5);
+    assert.deepEqual(result.matchedPath, { category: "leak", statuses: ["new"] });
+    assert.deepEqual((await A.followUps.listForLead(leadId)).map((job) => job.due_at), [
+      "2026-12-03T14:00:00.000Z", "2026-12-03T16:00:00.000Z",
+      "2026-12-03T20:00:00.000Z", "2026-12-04T04:00:00.000Z",
+      "2026-12-04T20:00:00.000Z",
+    ]);
+  });
+  test("Elite conditional paths reject duplicate matches, unknown statuses, and invalid timing", async () => {
+    const { A } = await world("elite");
+    const base = [1440, 4320, 10080, 20160, 43200];
+    const path = { category: "leak", statuses: ["new"], delaysMinutes: base };
+    await assert.rejects(A.followUps.setSchedule({ delaysMinutes: base, paths: [path, path], now: NOW }), (e) => e.code === "invalid_data");
+    await assert.rejects(A.followUps.setSchedule({ delaysMinutes: base, paths: [{ ...path, statuses: ["unknown"] }], now: NOW }), (e) => e.code === "invalid_data");
+    await assert.rejects(A.followUps.setSchedule({ delaysMinutes: base, paths: [{ ...path, delaysMinutes: [10, 10, 30, 40, 50] }], now: NOW }), (e) => e.code === "invalid_data");
+  });
+  test("Growth cannot configure Elite conditional paths", async () => {
+    const { A } = await world("growth");
+    await assert.rejects(A.followUps.setSchedule({
+      delaysMinutes: [1440, 4320, 10080],
+      paths: [{ category: "*", statuses: ["new"], delaysMinutes: [1440, 4320, 10080] }],
+      now: NOW,
+    }), (e) => e.code === "invalid_data");
+  });
   test("Essential permits one follow-up and blocks later sequence numbers", async () => {
     const { A, leadId } = await world("essential");
     await A.followUps.consents.grant({ leadId, channel: "email", destination: "customer@example.com", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
