@@ -14,6 +14,7 @@ import { KnowledgeStore } from "./knowledge/store.js";
 import { validateKnowledgeBase } from "./knowledge/schema.js";
 import { forBusiness } from "./db/tenant.js";
 import { dispatchDue } from "./notify/dispatcher.js";
+import { dispatchFollowUps } from "./followups/dispatcher.js";
 import { plumbingPack } from "./packs/plumbing.js";
 import { detectEmergency, composeSafetyReply } from "./safety/detector.js";
 import { normalizeMessage, MAX_MESSAGE_CHARS } from "./validation/normalize.js";
@@ -29,7 +30,7 @@ const DEDUP_TTL_MS = 24 * 60 * 60 * 1000; // stored replies are removed after a 
 const PACKS = { plumbing: plumbingPack };
 
 
-export function createApp({ db, router = null, store, salt, clientLimit = { limit: 30, windowMs: 60_000 }, businessLimit = { limit: 600, windowMs: 60_000 }, widgetConfigLimit = { limit: 60, windowMs: 60_000 }, now = Date.now, showMockReplies = false, extraKnownOrigins = [], channels = null, accounts = null, mode = "development", enforcePaidSubscription = mode === "live-ai" }) {
+export function createApp({ db, router = null, store, salt, clientLimit = { limit: 30, windowMs: 60_000 }, businessLimit = { limit: 600, windowMs: 60_000 }, widgetConfigLimit = { limit: 60, windowMs: 60_000 }, now = Date.now, showMockReplies = false, extraKnownOrigins = [], channels = null, followUpProvider = null, accounts = null, mode = "development", enforcePaidSubscription = mode === "live-ai" }) {
   if (typeof salt !== "string" || salt.length < 8) throw new Error("createApp needs a salt of at least 8 characters");
   const platform = platformRepo(db);
   const clientLimiter = createLimiter({ store, ...clientLimit, now });
@@ -143,15 +144,45 @@ export function createApp({ db, router = null, store, salt, clientLimit = { limi
   };
 
   async function runScheduled() {
-    const out = { reconciled: 0, retentionDeleted: 0, retentionHasMore: 0, errors: [], dispatch: null };
+    const out = { reconciled: 0, retentionDeleted: 0, retentionHasMore: 0, errors: [], dispatch: null, followUps: null };
     const retentionCutoff = retentionCutoff12Months(now());
+    let businessIds = [];
     try {
-      for (const id of await platform.activeBusinessIds()) {
-        try { const T = forBusiness(db, id); out.reconciled += (await T.notifications.reconcileMissing({ now: new Date(now()).toISOString() })).enqueued; await T.dashboard.purgeRequestLedger(new Date(now() - DEDUP_TTL_MS).toISOString()); const swept = await T.dashboard.expireCustomerData("system_retention", retentionCutoff, 100); out.retentionDeleted += swept.deleted; if (swept.hasMore) out.retentionHasMore++; }
-        catch { if (!out.errors.includes("scheduled_tenant_failed")) out.errors.push("scheduled_tenant_failed"); }
+      businessIds = await platform.activeBusinessIds();
+      for (const id of businessIds) {
+        try {
+          const T = forBusiness(db, id);
+          out.reconciled += (await T.notifications.reconcileMissing({ now: new Date(now()).toISOString() })).enqueued;
+          await T.dashboard.purgeRequestLedger(new Date(now() - DEDUP_TTL_MS).toISOString());
+          const swept = await T.dashboard.expireCustomerData("system_retention", retentionCutoff, 100);
+          out.retentionDeleted += swept.deleted;
+          if (swept.hasMore) out.retentionHasMore++;
+        } catch {
+          if (!out.errors.includes("scheduled_tenant_failed")) out.errors.push("scheduled_tenant_failed");
+        }
       }
     } catch { out.errors.push("database_unavailable"); }
     out.dispatch = channels ? await dispatchDue({ db, channels, now: () => new Date(now()).toISOString() }) : null;
+
+    // Follow-ups are dispatched only when an explicitly injected simulated provider is supplied.
+    // The dispatcher independently rejects real providers before it claims any queued job.
+    if (followUpProvider) {
+      const totals = { claimed: 0, accepted: 0, delivered: 0, retryScheduled: 0, failed: 0, errors: [] };
+      for (const id of businessIds) {
+        try {
+          const result = await dispatchFollowUps({
+            followUps: forBusiness(db, id).followUps,
+            provider: followUpProvider,
+            now: () => new Date(now()).toISOString(),
+          });
+          for (const key of ["claimed", "accepted", "delivered", "retryScheduled", "failed"]) totals[key] += result[key] ?? 0;
+          totals.errors.push(...result.errors);
+        } catch {
+          totals.errors.push("follow_up_dispatch_failed");
+        }
+      }
+      out.followUps = totals;
+    }
     return out;
   }
 
