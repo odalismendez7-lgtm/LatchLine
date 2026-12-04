@@ -50,8 +50,10 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
 
   return Object.freeze({
     consents,
-    async scheduleDefaultSequence({ leadId, delaysMinutes = null, now = nowIso() } = {}) {
+    async getSchedule({ now = nowIso() } = {}) {
       if (!Number.isFinite(Date.parse(now))) throw new DbError("invalid_data", "invalid follow-up schedule time");
+      const paid = await receptionistAccess(now);
+      if (!paid?.allowed) return { allowed: false, reason: "subscription_inactive", level: null, delaysMinutes: [] };
       const entitlement = await resolveEntitlement("follow_up");
       const defaults = {
         basic: [24 * 60],
@@ -59,9 +61,39 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         advanced: [24 * 60, 3 * 24 * 60, 7 * 24 * 60, 14 * 24 * 60, 30 * 24 * 60],
       };
       const allowed = entitlement?.allowed ? defaults[entitlement.value] : null;
-      if (!allowed) return { scheduled: false, reason: "follow_up_not_included", created: 0 };
-      const delays = delaysMinutes ?? allowed;
-      if (!Array.isArray(delays) || delays.length !== allowed.length
+      if (!allowed) return { allowed: false, reason: "follow_up_not_included", level: null, delaysMinutes: [] };
+      const row = await db.first("SELECT delays_minutes_json FROM follow_up_settings WHERE business_id = ?", [B]);
+      let delays = allowed;
+      if (row) {
+        try {
+          const stored = JSON.parse(row.delays_minutes_json);
+          if (Array.isArray(stored) && stored.length === allowed.length
+            && stored.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > stored[i - 1]))) delays = stored;
+        } catch { /* corrupted configuration safely falls back to tier defaults */ }
+      }
+      return { allowed: true, level: entitlement.value, delaysMinutes: [...delays], customized: !!row };
+    },
+    async setSchedule({ delaysMinutes, actor = "business_owner", now = nowIso() } = {}) {
+      const current = await this.getSchedule({ now });
+      if (!current.allowed) return { saved: false, reason: current.reason };
+      if (!Array.isArray(delaysMinutes) || delaysMinutes.length !== current.delaysMinutes.length
+        || !delaysMinutes.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > delaysMinutes[i - 1]))) {
+        throw new DbError("invalid_data", "follow-up delays must be increasing minute values within the plan allowance");
+      }
+      await db.batch([
+        { sql: "INSERT INTO follow_up_settings (business_id,delays_minutes_json,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(business_id) DO UPDATE SET delays_minutes_json=excluded.delays_minutes_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at",
+          params: [B, json(delaysMinutes), typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", now] },
+        { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)",
+          params: [newId("aud"), B, typeof actor === "string" && actor.length <= 120 ? actor : "business_owner", "follow_up_schedule_updated", B, json({ sequenceCount: delaysMinutes.length }), now] },
+      ]);
+      return { saved: true, ...(await this.getSchedule({ now })) };
+    },
+    async scheduleDefaultSequence({ leadId, delaysMinutes = null, now = nowIso() } = {}) {
+      if (!Number.isFinite(Date.parse(now))) throw new DbError("invalid_data", "invalid follow-up schedule time");
+      const config = await this.getSchedule({ now });
+      if (!config.allowed) return { scheduled: false, reason: config.reason, created: 0 };
+      const delays = delaysMinutes ?? config.delaysMinutes;
+      if (!Array.isArray(delays) || delays.length !== config.delaysMinutes.length
         || !delays.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > delays[i - 1]))) {
         throw new DbError("invalid_data", "follow-up delays must be increasing minute values within the plan allowance");
       }
