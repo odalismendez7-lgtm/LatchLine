@@ -183,13 +183,17 @@ describe("follow-up consent in the website chat", () => {
     assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 0);
     assert.equal((await A.followUps.listForLead(lead.id)).length, 0, "no jobs exist before explicit consent");
 
+    const consentStartedAt = Date.now();
     r = await handleMessage(d, { message: "YES", conversationId });
+    const consentFinishedAt = Date.now();
     assert.match(r.reply, /recorded your permission/i);
     assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 1);
     assert.equal((await A.followUps.consents.activeForLead(lead.id))[0].channel, "sms");
     const scheduled = await A.followUps.listForLead(lead.id);
     assert.equal(scheduled.length, 1, "Essential creates exactly one follow-up after explicit YES");
-    assert.equal(scheduled[0].due_at, "2026-12-04T12:00:00.000Z");
+    const dueMs = Date.parse(scheduled[0].due_at);
+    assert.ok(dueMs >= consentStartedAt + 24 * 60 * 60 * 1000, "first follow-up is not earlier than 24 hours after consent");
+    assert.ok(dueMs <= consentFinishedAt + 24 * 60 * 60 * 1000, "first follow-up is scheduled approximately 24 hours after consent");
     await handleMessage(d, { message: "Thanks", conversationId });
     assert.equal((await A.followUps.consents.activeForLead(lead.id)).length, 1, "ordinary chat replies do not revoke consent before a follow-up is sent");
   });
