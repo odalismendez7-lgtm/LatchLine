@@ -50,6 +50,30 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
 
   return Object.freeze({
     consents,
+    async scheduleDefaultSequence({ leadId, delaysMinutes = null, now = nowIso() } = {}) {
+      if (!Number.isFinite(Date.parse(now))) throw new DbError("invalid_data", "invalid follow-up schedule time");
+      const entitlement = await resolveEntitlement("follow_up");
+      const defaults = {
+        basic: [24 * 60],
+        expanded: [24 * 60, 3 * 24 * 60, 7 * 24 * 60],
+        advanced: [24 * 60, 3 * 24 * 60, 7 * 24 * 60, 14 * 24 * 60, 30 * 24 * 60],
+      };
+      const allowed = entitlement?.allowed ? defaults[entitlement.value] : null;
+      if (!allowed) return { scheduled: false, reason: "follow_up_not_included", created: 0 };
+      const delays = delaysMinutes ?? allowed;
+      if (!Array.isArray(delays) || delays.length !== allowed.length
+        || !delays.every((n, i) => Number.isInteger(n) && n >= 5 && n <= 43200 && (i === 0 || n > delays[i - 1]))) {
+        throw new DbError("invalid_data", "follow-up delays must be increasing minute values within the plan allowance");
+      }
+      let created = 0;
+      for (let i = 0; i < delays.length; i++) {
+        const dueAt = new Date(Date.parse(now) + delays[i] * 60000).toISOString();
+        const result = await this.schedule({ leadId, sequenceNo: i + 1, dueAt, now });
+        if (!result.scheduled && result.reason) return { scheduled: created > 0, created, reason: result.reason };
+        created += result.created ?? 0;
+      }
+      return { scheduled: created > 0, created, sequences: delays.length };
+    },
     async schedule({ leadId, sequenceNo = 1, dueAt, now = nowIso() }) {
       if (!Number.isInteger(sequenceNo) || sequenceNo < 1 || sequenceNo > 5 || !Number.isFinite(Date.parse(dueAt)) || !Number.isFinite(Date.parse(now))) throw new DbError("invalid_data", "invalid follow-up schedule");
       const paid = await receptionistAccess(now);
