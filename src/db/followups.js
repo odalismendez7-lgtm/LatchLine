@@ -32,6 +32,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
       });
     },
     async revoke({ leadId, channel = null, now = nowIso() }) {
+      if (channel !== null && !CHANNELS.has(channel)) throw new DbError("invalid_data", "unknown follow-up channel");
       return guard(async () => {
         const whereChannel = channel && CHANNELS.has(channel) ? " AND channel = ?" : "";
         const params = [now, leadId, B, ...(whereChannel ? [channel] : [])];
@@ -133,9 +134,11 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         throw new DbError("invalid_data", "provider acceptance identifiers are required");
       }
       return guard(async () => {
-        const result = await db.run("UPDATE follow_up_jobs SET status='sent',provider_id=?,provider_message_id=?,sent_at=?,lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=? WHERE id=? AND business_id=? AND status='sending' AND lease_token=?", [providerId, providerMessageId, now, now, id, B, leaseToken]);
-        if (result.changes !== 1) throw new DbError("not_found", "follow-up lease is no longer active");
-        await db.run("INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", [newId("aud"), B, "system", "follow_up_provider_accepted", id, json({ providerId: providerId ?? "provider" }), now]);
+        const result = await db.batch([
+          { sql: "UPDATE follow_up_jobs SET status='sent',provider_id=?,provider_message_id=?,sent_at=?,lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=? WHERE id=? AND business_id=? AND status='sending' AND lease_token=?", params: [providerId, providerMessageId, now, now, id, B, leaseToken] },
+          { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", params: [newId("aud"), B, "system", "follow_up_provider_accepted", id, json({ providerId: providerId ?? "provider" }), now] },
+        ]);
+        if (result[0].changes !== 1) throw new DbError("not_found", "follow-up lease is no longer active");
         return { accepted: true, delivered: false };
       });
     },
@@ -156,8 +159,11 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
     async recordDelivery(id, { delivered, code = null, now = nowIso() } = {}) {
       return guard(async () => {
         const safe = typeof code === "string" && /^[a-z0-9_]{1,60}$/.test(code) ? code : "delivery_failed";
-        const result = await db.run("UPDATE follow_up_jobs SET status=?,delivered_at=?,last_error=?,updated_at=? WHERE id=? AND business_id=? AND status='sent'", [delivered === true ? "delivered" : "failed", delivered === true ? now : null, delivered === true ? null : safe, now, id, B]);
-        if (result.changes !== 1) return { matched: false };
+        const result = await db.batch([
+          { sql: "UPDATE follow_up_jobs SET status=?,delivered_at=?,last_error=?,updated_at=? WHERE id=? AND business_id=? AND status='sent'", params: [delivered === true ? "delivered" : "failed", delivered === true ? now : null, delivered === true ? null : safe, now, id, B] },
+          { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) SELECT ?,?, 'system', ?, ?, ?, ? WHERE changes() = 1", params: [newId("aud"), B, delivered === true ? "follow_up_delivered" : "follow_up_delivery_failed", id, json({ code: delivered === true ? null : safe }), now] },
+        ]);
+        if (result[0].changes !== 1) return { matched: false };
         return { matched: true, delivered: delivered === true };
       });
     },
