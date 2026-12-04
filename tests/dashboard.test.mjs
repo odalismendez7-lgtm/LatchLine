@@ -125,6 +125,30 @@ test("analytics is paid and each plan receives only its contracted analytics det
   assert.ok(elite.data.analytics.outcomes);
 });
 
+test("Elite analytics reports real recipient-level staff and follow-up delivery states", async () => {
+  const w = await makeWorld();
+  const u = await w.signup("elite-delivery-analytics@acme.example");
+  await w.db.run(
+    "INSERT INTO business_subscriptions (business_id,plan_id,status,period_start,period_end,updated_at) VALUES (?,'elite','active',?,?,?)",
+    [u.bizId, "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", new Date().toISOString()],
+  );
+  const { leadId, convId } = await w.seedLead(u.bizId, { issue: "kitchen leak" });
+  const T = forBusiness(w.db, u.bizId);
+  await T.notifications.contacts.add({ channel: "email", address: "owner@acme.example", verified: true });
+  await T.notifications.enqueueForLead({ leadId, conversationId: convId, kind: "new_lead", priority: "normal" });
+  await T.followUps.consents.grant({
+    leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes",
+    confirmedByCustomer: true,
+  });
+  await T.followUps.scheduleDefaultSequence({ leadId });
+  const today = new Date().toISOString().slice(0, 10);
+  const analytics = await w.api(u).get("/analytics?from=" + today + "&to=" + today);
+  assert.equal(analytics.status, 200, analytics.text);
+  const outcomes = analytics.data.analytics.outcomes;
+  assert.ok(outcomes.staffRouting.some((x) => x.channel === "email" && x.status === "queued" && x.count === 1));
+  assert.ok(outcomes.followUps.some((x) => x.channel === "sms" && x.status === "queued" && x.count === 5));
+});
+
 describe("website widget onboarding", () => {
   test("owner can read the public site key and manage only that business's HTTPS origins", async () => {
     const w = await makeWorld(); const u = await w.signup("widget-owner@acme.example"); const A = w.api(u);
