@@ -97,8 +97,72 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
          WHERE j.business_id=? AND j.status='queued' AND COALESCE(j.next_attempt_at,j.due_at)<=? AND c.revoked_at IS NULL AND l.emergency=0
          ORDER BY COALESCE(j.next_attempt_at,j.due_at), j.created_at LIMIT ?`, [B, now, Math.min(Math.max(1, limit | 0), 100)]));
     },
+
+    // Claiming is compare-and-set; concurrent workers cannot own the same lease.
+    // An expired in-flight send is marked delivery_unknown, never blindly resent.
+    async claimDue({ now = nowIso(), limit = 10, leaseMs = 60000 } = {}) {
+      if (!Number.isFinite(Date.parse(now)) || !Number.isInteger(leaseMs) || leaseMs < 5000 || leaseMs > 900000) {
+        throw new DbError("invalid_data", "invalid follow-up claim window");
+      }
+      const paid = await receptionistAccess(now);
+      if (!paid?.allowed) {
+        await guard(() => db.run("UPDATE follow_up_jobs SET status='cancelled', lease_token=NULL, lease_until=NULL, updated_at=? WHERE business_id=? AND status='queued'", [now, B]));
+        return [];
+      }
+      return guard(async () => {
+        const expired = await db.all("SELECT id FROM follow_up_jobs WHERE business_id=? AND status='sending' AND lease_until<=?", [B, now]);
+        for (const row of expired) {
+          await db.run("UPDATE follow_up_jobs SET status='failed', lease_token=NULL, lease_until=NULL, last_error='delivery_unknown', updated_at=? WHERE id=? AND business_id=? AND status='sending' AND lease_until<=?", [now, row.id, B, now]);
+        }
+        const due = await db.all(
+          "SELECT j.id FROM follow_up_jobs j JOIN follow_up_consents c ON c.id=j.consent_id AND c.business_id=j.business_id JOIN leads l ON l.id=j.lead_id AND l.business_id=j.business_id WHERE j.business_id=? AND j.status='queued' AND COALESCE(j.next_attempt_at,j.due_at)<=? AND c.revoked_at IS NULL AND l.emergency=0 ORDER BY COALESCE(j.next_attempt_at,j.due_at),j.created_at LIMIT ?",
+          [B, now, Math.min(Math.max(1, limit | 0), 50)]);
+        const claimed = [];
+        for (const row of due) {
+          const token = newId("ful");
+          const until = new Date(Date.parse(now) + leaseMs).toISOString();
+          const changed = await db.run("UPDATE follow_up_jobs SET status='sending',attempts=attempts+1,lease_token=?,lease_until=?,updated_at=? WHERE id=? AND business_id=? AND status='queued' AND COALESCE(next_attempt_at,due_at)<=?", [token, until, now, row.id, B, now]);
+          if (changed.changes !== 1) continue;
+          claimed.push(await db.first("SELECT * FROM follow_up_jobs WHERE id=? AND business_id=? AND lease_token=?", [row.id, B, token]));
+        }
+        return claimed;
+      });
+    },
+    async recordAccepted(id, leaseToken, { providerId = null, providerMessageId, now = nowIso() } = {}) {
+      if (typeof leaseToken !== "string" || !leaseToken || typeof providerMessageId !== "string" || !providerMessageId) {
+        throw new DbError("invalid_data", "provider acceptance identifiers are required");
+      }
+      return guard(async () => {
+        const result = await db.run("UPDATE follow_up_jobs SET status='sent',provider_id=?,provider_message_id=?,sent_at=?,lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=? WHERE id=? AND business_id=? AND status='sending' AND lease_token=?", [providerId, providerMessageId, now, now, id, B, leaseToken]);
+        if (result.changes !== 1) throw new DbError("not_found", "follow-up lease is no longer active");
+        await db.run("INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)", [newId("aud"), B, "system", "follow_up_provider_accepted", id, json({ providerId: providerId ?? "provider" }), now]);
+        return { accepted: true, delivered: false };
+      });
+    },
+    async recordFailure(id, leaseToken, { code, retryable = false, now = nowIso(), retryAt = null } = {}) {
+      const safe = typeof code === "string" && /^[a-z0-9_]{1,60}$/.test(code) ? code : "provider_error";
+      return guard(async () => {
+        const job = await db.first("SELECT attempts,max_attempts FROM follow_up_jobs WHERE id=? AND business_id=? AND status='sending' AND lease_token=?", [id, B, leaseToken]);
+        if (!job) throw new DbError("not_found", "follow-up lease is no longer active");
+        const retry = retryable === true && job.attempts < job.max_attempts;
+        const delay = Math.min(3600000, 30000 * (2 ** Math.max(0, job.attempts - 1)));
+        const next = retry ? (retryAt && Number.isFinite(Date.parse(retryAt)) ? retryAt : new Date(Date.parse(now) + delay).toISOString()) : null;
+        const result = await db.run("UPDATE follow_up_jobs SET status=?,next_attempt_at=?,last_error=?,lease_token=NULL,lease_until=NULL,updated_at=? WHERE id=? AND business_id=? AND status='sending' AND lease_token=?", [retry ? "queued" : "failed", next, safe, now, id, B, leaseToken]);
+        if (result.changes !== 1) throw new DbError("not_found", "follow-up lease is no longer active");
+        return { requeued: retry, nextAttemptAt: next };
+      });
+    },
+    // A provider's acceptance is not delivery; only its authenticated callback may set delivered.
+    async recordDelivery(id, { delivered, code = null, now = nowIso() } = {}) {
+      return guard(async () => {
+        const safe = typeof code === "string" && /^[a-z0-9_]{1,60}$/.test(code) ? code : "delivery_failed";
+        const result = await db.run("UPDATE follow_up_jobs SET status=?,delivered_at=?,last_error=?,updated_at=? WHERE id=? AND business_id=? AND status='sent'", [delivered === true ? "delivered" : "failed", delivered === true ? now : null, delivered === true ? null : safe, now, id, B]);
+        if (result.changes !== 1) return { matched: false };
+        return { matched: true, delivered: delivered === true };
+      });
+    },
     async listForLead(leadId) {
-      return guard(() => db.all("SELECT id,channel,sequence_no,due_at,status,last_error FROM follow_up_jobs WHERE business_id=? AND lead_id=? ORDER BY sequence_no,created_at", [B, leadId]));
+      return guard(() => db.all("SELECT id,channel,sequence_no,due_at,status,last_error,attempts,max_attempts,sent_at,delivered_at FROM follow_up_jobs WHERE business_id=? AND lead_id=? ORDER BY sequence_no,created_at", [B, leadId]));
     },
   });
 }
