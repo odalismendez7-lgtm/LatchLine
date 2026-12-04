@@ -167,6 +167,25 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
         return { matched: true, delivered: delivered === true };
       });
     },
+    // Resolve a delivery receipt using the provider's exact identifiers inside this tenant.
+    // The callback route must authenticate the provider before calling this method.
+    async recordDeliveryByProviderMessageId({ providerId, providerMessageId, delivered, code = null, now = nowIso() } = {}) {
+      if (typeof providerId !== "string" || !providerId || providerId.length > 80
+        || typeof providerMessageId !== "string" || !providerMessageId || providerMessageId.length > 200
+        || typeof delivered !== "boolean" || !Number.isFinite(Date.parse(now))) {
+        throw new DbError("invalid_data", "valid provider delivery receipt is required");
+      }
+      const safe = typeof code === "string" && /^[a-z0-9_]{1,60}$/.test(code) ? code : "delivery_failed";
+      return guard(async () => {
+        const result = await db.batch([
+          { sql: "UPDATE follow_up_jobs SET status=?,delivered_at=?,last_error=?,updated_at=? WHERE business_id=? AND provider_id=? AND provider_message_id=? AND status='sent'",
+            params: [delivered ? "delivered" : "failed", delivered ? now : null, delivered ? null : safe, now, B, providerId, providerMessageId] },
+          { sql: "INSERT INTO audit_log (id,business_id,actor,action,target,detail,created_at) SELECT ?,?, 'system', ?, id, ?, ? FROM follow_up_jobs WHERE business_id=? AND provider_id=? AND provider_message_id=? AND status=? AND updated_at=?",
+            params: [newId("aud"), B, delivered ? "follow_up_delivered" : "follow_up_delivery_failed", json({ code: delivered ? null : safe }), now, B, providerId, providerMessageId, delivered ? "delivered" : "failed", now] },
+        ]);
+        return { matched: result[0].changes === 1, delivered: result[0].changes === 1 && delivered };
+      });
+    },
     async listForLead(leadId) {
       return guard(() => db.all("SELECT id,channel,sequence_no,due_at,status,last_error,attempts,max_attempts,sent_at,delivered_at FROM follow_up_jobs WHERE business_id=? AND lead_id=? ORDER BY sequence_no,created_at", [B, leadId]));
     },
