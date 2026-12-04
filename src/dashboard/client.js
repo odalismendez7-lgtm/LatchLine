@@ -183,6 +183,12 @@ async function vAnalytics() {
     sections.push(list("Issues by category", (a.categories || []).map((x) => ({ category: x.category, count: x.count })), "category"));
   }
   sections.push(list("Lead status breakdown", a.statuses || [], "status"));
+  if (a.tier === "advanced") {
+    const routing = (a.outcomes?.staffRouting || []).map((x) => ({ channel: x.channel + " · " + x.status, count: x.count }));
+    const followUps = (a.outcomes?.followUps || []).map((x) => ({ channel: x.channel + " · " + x.status, count: x.count }));
+    sections.push(list("Staff notification outcomes (recipient-level)", routing, "channel"));
+    sections.push(list("Customer follow-up outcomes (recipient-level)", followUps, "channel"));
+  }
   return h("section", null, h("h2", null, "Analytics"), h("p", { class: "muted" }, "Plan level: " + a.tier + ". Activity is calculated from actual lead records. Date range: " + a.range.from + " through " + a.range.to + " (inclusive)."),
     range,
     h("div", { class: "stats" }, stats),
