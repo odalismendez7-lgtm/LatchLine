@@ -22,7 +22,7 @@ const lead = (o = {}) => ({ name: "Jane Doe", phone: "+15125550142", email: "jan
 describe("migrations", () => {
   test("apply once and are idempotent", async () => {
     const db = new SqliteAdapter(":memory:");
-    assert.deepEqual(migrate(db), ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql", "0014_seed_plan_catalogue.sql", "0015_elite_staff_routing.sql", "0016_consent_follow_ups.sql", "0017_follow_up_sent_timestamp.sql", "0018_follow_up_delivery_leases.sql"]);
+    assert.deepEqual(migrate(db), ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql", "0014_seed_plan_catalogue.sql", "0015_elite_staff_routing.sql", "0016_consent_follow_ups.sql", "0017_follow_up_sent_timestamp.sql", "0018_follow_up_delivery_leases.sql", "0019_follow_up_settings.sql"]);
     assert.deepEqual(migrate(db), []);
     const plans = await db.all("SELECT id, display_price_cents, active FROM plans ORDER BY display_price_cents");
     assert.deepEqual(plans, [
