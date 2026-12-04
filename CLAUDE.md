@@ -11,4 +11,4 @@ Non-negotiables:
 - Do not overwrite or delete existing work without explaining why.
 - Work in stages. After each: what was built, files changed, tests run, errors/limitations, next step.
 - The founder is not an experienced engineer: explain important decisions plainly.
-- Plan prices ($99/$199/$299) are provisional until cost research is done.
+- Plan prices (Essential $100 / Growth $150 / Elite $200 per month, founder direction 2026-12-03) are provisional until cost research is done. The source of truth is `src/billing/plans.js`.

@@ -27,9 +27,11 @@ Three planned subscription versions. **All prices are provisional** until operat
 
 | Plan | Proposed price |
 |---|---|
-| Starter | $99/month |
-| Growth | $199/month |
-| Pro | $299/month |
+| Essential | $100/month |
+| Growth | $150/month |
+| Elite | $200/month |
+
+(Founder direction of 2026-12-03, replacing the earlier, lower-priced proposal with different tier names. Source of truth: `src/billing/plans.js`; feature meanings: `PLAN_TIERS.md`.)
 
 Requirements:
 - Plans, usage limits, and feature access are managed independently of code (entitlements are data, not hard-coded checks scattered through the app).

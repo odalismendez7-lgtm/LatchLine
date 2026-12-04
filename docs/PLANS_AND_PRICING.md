@@ -6,9 +6,11 @@ Last updated: 2026-11-17 · Status: **PROVISIONAL. No price below is final. No b
 
 | Plan | Proposed price | Status |
 |---|---|---|
-| Starter | $99/month | provisional |
-| Growth | $199/month | provisional |
-| Pro | $299/month | provisional |
+| Essential | $100/month | provisional (founder direction 2026-12-03) |
+| Growth | $150/month | provisional (founder direction 2026-12-03) |
+| Elite | $200/month | provisional (founder direction 2026-12-03) |
+
+Supersedes the 2026-11-16 proposal of Starter $99 / Growth $199 / Pro $299. Source of truth in code: `src/billing/plans.js`; what each tier includes: `PLAN_TIERS.md` (the "Draft plan shape" table below is the older, superseded sketch).
 
 ## Requirement: research before final prices
 
@@ -65,7 +67,7 @@ Assumptions, all unmeasured: 8 customer turns; 1,200 tokens of system prompt plu
 | Claude Fable 5.2 | $0.13184 | $39.55 | $131.84 |
 
 What this does and does not tell us:
-- **Under these assumptions**, model cost is a small share of a $99 plan even for mid-tier models, so price is more likely to be decided by usage limits, notification costs, payment fees, and support time than by the model. This must be re-checked with measured tokens and real conversation volumes.
+- **Under these assumptions**, model cost is a small share of a $100 plan even for mid-tier models, so price is more likely to be decided by usage limits, notification costs, payment fees, and support time than by the model. This must be re-checked with measured tokens and real conversation volumes.
 - It does **not** include notifications, payment fees, monitoring, support, or the Workers Paid plan.
 - It assumes every conversation is a long one; real volume per business is unknown until pilots.
 - Long conversations, longer prompts, or retries raise cost; caching and batch discounts can lower it. None are included.
@@ -78,7 +80,7 @@ Measured cost per conversation; cost per business at low/typical/high usage; not
 
 Limits are intentionally blank until cost research sets them.
 
-| Capability | Starter | Growth | Pro |
+| Capability | Essential | Growth | Elite |
 |---|---|---|---|
 | Website chat widget | yes | yes | yes |
 | Verified knowledge base | yes | yes | yes |
@@ -111,6 +113,7 @@ Plans, limits, and features must be changeable without rewriting application cod
 |---|---|---|
 | 2026-11-16 | Three tiers planned; $99 / $199 / $299 proposed, provisional pending cost research | Founder |
 | 2026-11-17 | Hosting and AI cost research recorded (partial). Prices remain provisional. | Engineering |
+| 2026-12-03 | Tiers renamed and repriced: Essential $100 / Growth $150 / Elite $200, still provisional | Founder |
 
 ## Stage 3 note: free-tier write budget (estimate, not measured)
 

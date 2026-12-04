@@ -113,7 +113,7 @@ What this means for LATCHLINE today: nothing changed. KI-30 and KI-40 stay open;
 ## Decisions for the founder (no action taken)
 
 1. **Approve one real-runtime hashing test?** A throwaway probe Worker on a free Cloudflare account answers the production-cap question definitively. Exposes a public URL (with no data); no cost on the Free plan.
-2. **Hosting plan:** password sign-in cannot fit the Free plan's 10 ms CPU limit (measured). Workers Paid is $5/month minimum. Plan prices ($99/$199/$299) remain provisional until cost research is done.
+2. **Hosting plan:** password sign-in cannot fit the Free plan's 10 ms CPU limit (measured). Workers Paid is $5/month minimum. Plan prices ($100/$150/$200) remain provisional until cost research is done.
 3. **If production caps PBKDF2:** choose between options B, D, F or G above. I will not choose or implement one without your decision and a real-runtime test of it.
 
 ## Reproduce
