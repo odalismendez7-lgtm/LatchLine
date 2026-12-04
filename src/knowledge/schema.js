@@ -18,6 +18,8 @@ export const FACT_KEYS = [
   "contact_phone",
   "contact_email",
   "human_escalation",
+  "greeting",
+  "conversation_tone",
 ];
 
 export const UNKNOWN_TEXT =
@@ -82,6 +84,7 @@ export function validateKnowledgeBase(kb) {
       if (!fact || typeof fact !== "object") { errors.push(`${label}: must be an object`); continue; }
       for (const f of Object.keys(fact)) if (!FACT_FIELDS.has(f)) errors.push(`${label}: unknown field ${f}`);
       if (fact.value !== null && fact.value !== undefined && !hasValue(fact.value)) errors.push(`${label}: value must be null, a string, or a list of strings`);
+      if (key === "conversation_tone" && fact.value !== null && !["professional", "friendly", "concise"].includes(fact.value)) errors.push(`${label}: conversation_tone must be professional, friendly, or concise`);
       if (fact.zips !== undefined) {
         if (key !== "service_area") errors.push(`${label}: zips only allowed on service_area`);
         else if (!Array.isArray(fact.zips) || !fact.zips.every((z) => typeof z === "string" && ZIP_RE.test(z))) errors.push(`${label}: zips must be 5-digit strings`);
