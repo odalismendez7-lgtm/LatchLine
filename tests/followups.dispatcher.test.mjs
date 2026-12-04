@@ -37,6 +37,16 @@ describe("mock-only follow-up dispatcher", () => {
     await assert.rejects(dispatchFollowUps({ followUps: A.followUps, provider: { simulated: false, send: async () => ({ accepted: true, providerMessageId: "real" }) }, now: () => NOW }), /real follow-up providers are disabled/);
     assert.equal((await A.followUps.listForLead(leadId))[0].status, "queued");
   });
+  test("simulated delivery failure is recorded as failed, not delivered", async () => {
+    const { A, leadId } = await setup();
+    const provider = new MockFollowUpProvider();
+    provider.getDeliveryStatus = async () => ({ status: "failed", code: "simulated_rejection" });
+    const result = await dispatchFollowUps({ followUps: A.followUps, provider, now: () => NOW });
+    assert.deepEqual([result.accepted, result.delivered, result.failed], [1, 0, 1]);
+    const row = (await A.followUps.listForLead(leadId))[0];
+    assert.equal(row.status, "failed");
+    assert.equal(row.last_error, "simulated_rejection");
+  });
   test("provider failure uses repository retry policy and does not claim success", async () => {
     const { A, leadId } = await setup();
     const provider = { simulated: true, send: async () => { const e = new Error("temporary"); e.code = "temporary_error"; e.retryable = true; throw e; } };
