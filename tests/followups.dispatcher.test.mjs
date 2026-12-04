@@ -56,4 +56,26 @@ describe("mock-only follow-up dispatcher", () => {
     assert.equal(row.status, "queued");
     assert.equal(row.last_error, "temporary_error");
   });
+  test("delivery receipts match exact provider identifiers and are idempotent", async () => {
+    const { A, leadId } = await setup();
+    const [job] = await A.followUps.claimDue({ now: NOW });
+    await A.followUps.recordAccepted(job.id, job.lease_token, {
+      providerId: "mock-provider", providerMessageId: "msg-123", now: NOW,
+    });
+    const wrongProvider = await A.followUps.recordDeliveryByProviderMessageId({
+      providerId: "other-provider", providerMessageId: "msg-123", delivered: true, now: NOW,
+    });
+    assert.equal(wrongProvider.matched, false);
+    const receipt = await A.followUps.recordDeliveryByProviderMessageId({
+      providerId: "mock-provider", providerMessageId: "msg-123", delivered: true, now: NOW,
+    });
+    assert.deepEqual(receipt, { matched: true, delivered: true });
+    const duplicate = await A.followUps.recordDeliveryByProviderMessageId({
+      providerId: "mock-provider", providerMessageId: "msg-123", delivered: true, now: NOW,
+    });
+    assert.deepEqual(duplicate, { matched: false, delivered: false });
+    assert.equal((await A.followUps.listForLead(leadId))[0].status, "delivered");
+    const audits = await A.db.all("SELECT action FROM audit_log WHERE business_id=? AND target=? AND action='follow_up_delivered'", ["fu-dispatch", job.id]);
+    assert.equal(audits.length, 1);
+  });
 });
