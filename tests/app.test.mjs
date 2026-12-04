@@ -17,6 +17,7 @@ import { retentionCutoff12Months } from "../src/util/retention.js";
 import { MemoryStore, DbStore } from "../src/ratelimit/limiter.js";
 import { AIRouter } from "../src/ai/router.js";
 import { MockProvider } from "../src/ai/mock.js";
+import { MockFollowUpProvider } from "../src/followups/dispatcher.js";
 
 const V = { verified: true, verifiedBy: "owner", verifiedAt: "2026-11-01" };
 const kb = (id, name) => ({ schemaVersion: 1, businessId: id, businessName: name, industry: "plumbing", facts: { hours: { value: `${name} hours 8-5`, ...V } }, faqs: [] });
@@ -40,6 +41,49 @@ const post = (app, body, { origin = A_ORIGIN, ip = "203.0.113.5", raw, idempoten
     headers: { "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}), "CF-Connecting-IP": ip, ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: raw ?? JSON.stringify(body),
   }));
+
+describe("scheduled follow-up dispatch", () => {
+  test("runs consented due follow-ups only through the injected simulated provider", async () => {
+    const provider = new MockFollowUpProvider();
+    const { db } = await setup({ followUpProvider: provider });
+    const T = forBusiness(db, "acme-plumbing");
+    await db.run(
+      "INSERT INTO business_subscriptions (business_id,plan_id,status,period_start,period_end,updated_at) VALUES (?,?, 'active',?,?,?)",
+      ["acme-plumbing", "growth", "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2026-12-03T12:00:00.000Z"]
+    );
+    const conversation = await T.conversations.create();
+    const lead = await T.leads.create(conversation.id, {
+      phone: "+15125550142", email: "customer@example.com",
+      issueText: "leaking faucet", issueCategory: "leak", urgency: "can_wait",
+    });
+    await T.followUps.consents.grant({
+      leadId: lead.id, channel: "sms", destination: "+15125550142",
+      method: "web_chat_explicit_yes", confirmedByCustomer: true,
+      now: "2026-12-03T12:00:00.000Z",
+    });
+    await T.followUps.schedule({ leadId: lead.id, sequenceNo: 1, dueAt: "2026-12-03T12:00:00.000Z", now: "2026-12-03T12:00:00.000Z" });
+
+    const app = createApp({
+      db, store: new MemoryStore(), salt: "test-salt-123",
+      router: new AIRouter({ providers: [new MockProvider()], retries: 0 }),
+      followUpProvider: provider,
+      now: () => Date.parse("2026-12-03T12:00:00.000Z"),
+    });
+    const result = await app.runScheduled();
+    assert.deepEqual(
+      [result.followUps.claimed, result.followUps.accepted, result.followUps.delivered],
+      [1, 1, 1]
+    );
+    assert.equal(provider.messageCount, 1);
+    assert.equal((await T.followUps.listForLead(lead.id))[0].status, "delivered");
+  });
+
+  test("does not run follow-up dispatch without an explicitly injected provider", async () => {
+    const { app } = await setup();
+    const result = await app.runScheduled();
+    assert.equal(result.followUps, null);
+  });
+});
 
 describe("site key and origin", () => {
   test("valid key + registered origin works", async () => {
