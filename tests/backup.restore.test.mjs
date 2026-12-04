@@ -37,7 +37,7 @@ test("isolated backup/restore preserves schema, integrity, and tenant boundaries
     assert.deepEqual(await restored.all("PRAGMA foreign_key_check"), []);
 
     const migrationCount = await restored.first("SELECT COUNT(*) AS n FROM schema_migrations");
-    assert.equal(migrationCount.n, 17, "all migrations remain recorded exactly once");
+    assert.equal(migrationCount.n, 18, "all migrations remain recorded exactly once");
     const migrationNames = await restored.all("SELECT name FROM schema_migrations ORDER BY name");
     assert.equal(new Set(migrationNames.map((r) => r.name)).size, 18);
 
