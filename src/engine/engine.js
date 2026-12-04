@@ -745,6 +745,9 @@ export async function handleMessage(deps, input) {
         try {
           if (!destination) throw new Error("consent destination missing");
           await tenant.followUps.consents.grant({ leadId: state.leadId, channel, destination, method: "web_chat_explicit_yes", confirmedByCustomer: true });
+          // Queue only the number of service follow-ups included in the paid plan.
+          // The queue remains inert unless an explicitly approved simulated provider is injected.
+          try { await tenant.followUps.scheduleDefaultSequence({ leadId: state.leadId }); } catch { /* consent is recorded; scheduling failure is not reported as a sent message */ }
           state.followUpConsentPending = false;
           state.followUpConsentHandled = true;
           followUpConsentResponse = true;
