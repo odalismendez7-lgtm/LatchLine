@@ -133,6 +133,7 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
         "PATCH leads/:id": ["leads.update_status"], "DELETE leads/:id": ["leads.delete"],
         "GET conversations": ["conversations.read"], "GET conversations/:id": ["conversations.read"], "GET handoffs": ["handoffs.read"], "GET notifications": ["notifications.read"],
         "GET settings": ["settings.read"], "PUT settings": ["settings.write"],
+        "GET follow-ups/settings": ["settings.read"], "PUT follow-ups/settings": ["settings.write"],
         "GET widget": ["settings.read"], "POST widget/origins": ["settings.write"], "DELETE widget/origins": ["settings.write"],
         "GET contacts": ["contacts.read"], "POST contacts": ["contacts.write"], "DELETE contacts/:id": ["contacts.write"], "PATCH contacts/:id": ["contacts.write"], "PUT contacts/:id/routing": ["contacts.write"],
         "POST contacts/:id/send-code": ["contacts.write"], "POST contacts/:id/confirm": ["contacts.write"],
@@ -247,6 +248,19 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
           const rows = await T.dashboard.notificationHistory(Number(q.get("limit")) || 50);
           const attention = await T.notifications.needsAttention({ now: new Date(now()).toISOString() });
           return out({ simulatedOnly: rows.every((n) => n.simulated) || undefined, notifications: rows.map((n) => ({ ...n, simulated: !!n.simulated, description: describeStatus(n) })), needsAttention: attention.map((n) => ({ ...n, description: describeStatus(n) })) });
+        }
+        case "GET follow-ups/settings": {
+          const followUps = await T.followUps.getSchedule({ now: new Date(now()).toISOString() });
+          return out({ followUps });
+        }
+        case "PUT follow-ups/settings": {
+          try {
+            const followUps = await T.followUps.setSchedule({ delaysMinutes: body.delaysMinutes, actor, now: new Date(now()).toISOString() });
+            if (!followUps.saved) return err(402, followUps.reason || "subscription_inactive");
+            return out({ ok: true, followUps });
+          } catch (e) {
+            return e?.code === "invalid_data" ? err(400, "invalid_follow_up_schedule") : dbErr(e);
+          }
         }
         case "GET settings": { const kb = await T.knowledge.get(); return out({ settings: settingsFromKb(kb?.document, await T.profile()), version: kb?.version ?? 0 }); }
         case "PUT settings": {
