@@ -4,13 +4,13 @@
 // confirmation nothing is saved. Cleared fields become unverified/unknown, never guessed.
 import { validateKnowledgeBase, isUsableFact } from "../knowledge/schema.js";
 
-const TEXT_FIELDS = { hours: "hours", holidayHours: "holiday_hours", afterHoursPolicy: "after_hours_policy", pricing: "pricing", diagnosticFee: "diagnostic_fee", emergencyFee: "emergency_fee", appointments: "appointments", contactPhone: "contact_phone", contactEmail: "contact_email", humanEscalation: "human_escalation" };
+const TEXT_FIELDS = { greeting: "greeting", hours: "hours", holidayHours: "holiday_hours", afterHoursPolicy: "after_hours_policy", pricing: "pricing", diagnosticFee: "diagnostic_fee", emergencyFee: "emergency_fee", appointments: "appointments", contactPhone: "contact_phone", contactEmail: "contact_email", humanEscalation: "human_escalation" };
 const MAX_TEXT = 600;
 
 export function settingsFromKb(kb, profile) {
   const f = kb?.facts ?? {};
   const val = (k) => (isUsableFact(f[k]) ? f[k].value : null);
-  const out = { companyName: profile?.name ?? kb?.businessName ?? "", services: [], serviceAreaText: "", serviceZips: [], confirmedBy: {} };
+  const out = { companyName: profile?.name ?? kb?.businessName ?? "", conversationTone: val("conversation_tone") ?? "professional", services: [], serviceAreaText: "", serviceZips: [], confirmedBy: {} };
   if (isUsableFact(f.services)) out.services = Array.isArray(f.services.value) ? f.services.value : [];
   if (isUsableFact(f.service_area)) { out.serviceAreaText = typeof f.service_area.value === "string" ? f.service_area.value : ""; out.serviceZips = f.service_area.zips ?? []; }
   for (const [field, key] of Object.entries(TEXT_FIELDS)) out[field] = val(key) ?? "";
@@ -18,10 +18,19 @@ export function settingsFromKb(kb, profile) {
   return out;
 }
 
-export function applySettings({ kb, business, input, userId, nowIso }) {
+export function applySettings({ kb, business, input, userId, nowIso, customizationLevel = "advanced" }) {
   const errors = [];
   if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, errors: ["invalid body"] };
   if (input.confirm !== true) return { ok: false, errors: ["You must confirm that these details are accurate before saving."] };
+  const allowedByTier = {
+    basic: new Set(["confirm", "companyName", "greeting", "contactPhone", "contactEmail", "hours"]),
+    expanded: new Set(["confirm", "companyName", "greeting", "contactPhone", "contactEmail", "hours", "holidayHours", "afterHoursPolicy", "humanEscalation", "services", "serviceAreaText", "serviceZips", "conversationTone"]),
+    advanced: new Set(["confirm", "companyName", "greeting", "contactPhone", "contactEmail", "hours", "holidayHours", "afterHoursPolicy", "humanEscalation", "services", "serviceAreaText", "serviceZips", "conversationTone", "pricing", "diagnosticFee", "emergencyFee", "appointments"]),
+  };
+  const allowed = allowedByTier[customizationLevel];
+  if (!allowed) return { ok: false, errors: ["customization is not included in this plan"] };
+  const forbidden = Object.keys(input).filter((key) => !allowed.has(key));
+  if (forbidden.length) return { ok: false, errors: [`Your plan does not include these settings: ${forbidden.join(", ")}`] };
 
   const doc = kb ? structuredClone(kb) : { schemaVersion: 1, businessId: business.id, businessName: business.name, industry: business.industry, facts: {} };
   doc.facts ??= {};
@@ -44,6 +53,10 @@ export function applySettings({ kb, business, input, userId, nowIso }) {
     const v = input[field];
     if (typeof v !== "string" || v.length > MAX_TEXT) { errors.push(`${field} must be text up to ${MAX_TEXT} characters`); continue; }
     setFact(key, v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim()); changed.push(field);
+  }
+  if ("conversationTone" in input) {
+    if (!["professional", "friendly", "concise"].includes(input.conversationTone)) errors.push("conversationTone must be professional, friendly, or concise");
+    else { setFact("conversation_tone", input.conversationTone); changed.push("conversationTone"); }
   }
   if ("services" in input) {
     const v = input.services;
