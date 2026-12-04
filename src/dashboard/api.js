@@ -262,10 +262,17 @@ export function createDashboardApi({ db, auth, mailer, now = Date.now, devMode =
             return e?.code === "invalid_data" ? err(400, "invalid_follow_up_schedule") : dbErr(e);
           }
         }
-        case "GET settings": { const kb = await T.knowledge.get(); return out({ settings: settingsFromKb(kb?.document, await T.profile()), version: kb?.version ?? 0 }); }
+        case "GET settings": {
+          const kb = await T.knowledge.get();
+          const customization = await T.entitlements.resolve("customization");
+          const customizationLevel = customization.allowed && ["basic", "expanded", "advanced"].includes(customization.value) ? customization.value : "basic";
+          return out({ settings: settingsFromKb(kb?.document, await T.profile()), customizationLevel, version: kb?.version ?? 0 });
+        }
         case "PUT settings": {
           const kb = await T.knowledge.get(); const business = await T.profile();
-          const r = applySettings({ kb: kb?.document ?? null, business, input: body, userId: actor, nowIso: new Date(now()).toISOString() });
+          const customization = await T.entitlements.resolve("customization");
+          const customizationLevel = customization.allowed && ["basic", "expanded", "advanced"].includes(customization.value) ? customization.value : "basic";
+          const r = applySettings({ kb: kb?.document ?? null, business, input: body, userId: actor, nowIso: new Date(now()).toISOString(), customizationLevel });
           if (!r.ok) return err(400, "Invalid settings", { details: r.errors });
           if (r.newName) await T.dashboard.updateBusinessName(actor, r.newName);
           await T.knowledge.set(r.doc);
