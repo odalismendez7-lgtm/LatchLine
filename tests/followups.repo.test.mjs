@@ -39,6 +39,30 @@ describe("consent-first follow-up foundation", () => {
     assert.deepEqual(await A.followUps.schedule({ ...args, sequenceNo: 4 }), { scheduled: false, reason: "follow_up_not_included" });
     assert.equal((await A.followUps.listForLead(leadId)).length, 1);
   });
+  test("automatic follow-up sequences respect each paid tier's count and timing", async () => {
+    for (const [plan, expected] of [
+      ["essential", ["2026-12-04T12:00:00.000Z"]],
+      ["growth", ["2026-12-04T12:00:00.000Z", "2026-12-06T12:00:00.000Z", "2026-12-10T12:00:00.000Z"]],
+      ["elite", ["2026-12-04T12:00:00.000Z", "2026-12-06T12:00:00.000Z", "2026-12-10T12:00:00.000Z", "2026-12-17T12:00:00.000Z", "2027-01-02T12:00:00.000Z"]],
+    ]) {
+      const { A, leadId } = await world(plan);
+      await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+      const result = await A.followUps.scheduleDefaultSequence({ leadId, now: NOW });
+      assert.equal(result.created, expected.length, plan);
+      assert.deepEqual((await A.followUps.listForLead(leadId)).map((job) => job.due_at), expected, plan);
+    }
+  });
+  test("custom follow-up timing must be increasing and within the plan's sequence allowance", async () => {
+    const { A, leadId } = await world("growth");
+    await A.followUps.consents.grant({ leadId, channel: "sms", destination: "+15125550142", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
+    await assert.rejects(A.followUps.scheduleDefaultSequence({ leadId, delaysMinutes: [60, 60, 120], now: NOW }), (e) => e.code === "invalid_data");
+    await assert.rejects(A.followUps.scheduleDefaultSequence({ leadId, delaysMinutes: [60, 120], now: NOW }), (e) => e.code === "invalid_data");
+    const result = await A.followUps.scheduleDefaultSequence({ leadId, delaysMinutes: [60, 180, 360], now: NOW });
+    assert.equal(result.created, 3);
+    assert.deepEqual((await A.followUps.listForLead(leadId)).map((job) => job.due_at), [
+      "2026-12-03T13:00:00.000Z", "2026-12-03T15:00:00.000Z", "2026-12-03T18:00:00.000Z",
+    ]);
+  });
   test("Essential permits one follow-up and blocks later sequence numbers", async () => {
     const { A, leadId } = await world("essential");
     await A.followUps.consents.grant({ leadId, channel: "email", destination: "customer@example.com", method: "web_chat_explicit_yes", confirmedByCustomer: true, now: NOW });
