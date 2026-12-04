@@ -247,8 +247,8 @@ describe("tenant entitlements and usage", () => {
   test("tier capability values and language arrays resolve as enabled values", async () => {
     const db = fresh(); const { A } = await seed(db);
     // Migration 0014 seeds the canonical Growth plan; reuse it.
-    await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','languages','[\"en\",\"es\"]')");
-    await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','analytics','\"expanded\"')");
+    await db.run("UPDATE plan_entitlements SET value_json = '[\"en\",\"es\"]' WHERE plan_id = 'growth' AND feature_key = 'languages'");
+    await db.run("UPDATE plan_entitlements SET value_json = '\"expanded\"' WHERE plan_id = 'growth' AND feature_key = 'analytics'");
     await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','disabled_feature','false')");
     await db.run("INSERT INTO plan_entitlements (plan_id,feature_key,value_json) VALUES ('growth','empty_languages','[]')");
     await db.run("INSERT INTO business_subscriptions (business_id,plan_id,status,updated_at) VALUES ('acme-plumbing','growth','active','2026-01-01')");
