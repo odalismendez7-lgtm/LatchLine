@@ -18,7 +18,7 @@ test("isolated backup/restore preserves schema, integrity, and tenant boundaries
   try {
     source = new SqliteAdapter(sourcePath);
     const applied = migrate(source);
-    assert.equal(applied.length, 17, "expected the complete current migration set");
+    assert.equal(applied.length, 18, "expected the complete current migration set");
 
     const now = "2026-11-30T00:00:00.000Z";
     source.exec("INSERT INTO businesses (id, name, industry, site_key, created_at) VALUES ('tenant-a', 'Synthetic A Plumbing', 'plumbing', 'sk_synthetic_tenant_a_0001', '" + now + "')");
