@@ -26,12 +26,12 @@ describe("wrangler d1 migrations apply --local (the real migration tool)", { ski
   test("applies all seventeen migrations to an empty local D1, and a second run is a clean no-op", () => {
     const first = applyMigrations({ persist, config: PROBE });
     assert.equal(first.status, 0, first.output);
-    for (const f of ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql", "0014_seed_plan_catalogue.sql", "0015_elite_staff_routing.sql", "0016_consent_follow_ups.sql", "0017_follow_up_sent_timestamp.sql", "0018_follow_up_delivery_leases.sql"]) assert.match(first.output, new RegExp(f.replace(".", "\\.")));
+    for (const f of ["0001_init.sql", "0002_notifications.sql", "0003_accounts.sql", "0004_simulated_mail.sql", "0005_notification_variant.sql", "0006_chat_request_dedup.sql", "0007_chat_request_payload_hash.sql", "0008_structured_service_address.sql", "0009_stage7_entitlements.sql", "0010_chat_request_dedup_cascade.sql", "0011_chat_request_dedup_claim_token.sql", "0012_emergency_rejections.sql", "0013_usage_event_idempotency.sql", "0014_seed_plan_catalogue.sql", "0015_elite_staff_routing.sql", "0016_consent_follow_ups.sql", "0017_follow_up_sent_timestamp.sql", "0018_follow_up_delivery_leases.sql", "0019_follow_up_settings.sql"]) assert.match(first.output, new RegExp(f.replace(".", "\\.")));
     const second = applyMigrations({ persist, config: PROBE });
     assert.equal(second.status, 0, second.output);
     assert.match(second.output, /No migrations to apply/i);
     const d = new DatabaseSync(d1File(persist), { readOnly: true });
-    try { assert.equal(d.prepare("SELECT COUNT(*) n FROM d1_migrations").get().n, 18, "each migration recorded exactly once"); } finally { d.close(); }
+    try { assert.equal(d.prepare("SELECT COUNT(*) n FROM d1_migrations").get().n, 19, "each migration recorded exactly once"); } finally { d.close(); }
   });
 
   test("the schema wrangler/D1 produces is identical to the schema the Node test path (migrate-node.js) produces", () => {
