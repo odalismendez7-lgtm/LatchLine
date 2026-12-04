@@ -685,9 +685,11 @@ export async function handleMessage(deps, input) {
             const followUp = await tenant.entitlements.resolve("follow_up");
             if (followUp?.allowed) {
               const preferred = state.slots.preferredContact;
+              // A phone-call preference is not consent to SMS. Only explicit text/email
+              // preferences select that channel; absent preference may offer a choice.
               const channel = preferred === "email" && state.slots.email ? "email"
-                : (preferred === "text" || preferred === "phone") && state.slots.phone ? "sms"
-                  : state.slots.phone ? "sms" : state.slots.email ? "email" : null;
+                : preferred === "text" && state.slots.phone ? "sms"
+                  : !preferred ? (state.slots.phone ? "sms" : state.slots.email ? "email" : null) : null;
               if (channel) {
                 state.followUpConsentPending = true;
                 state.followUpConsentChannel = channel;
