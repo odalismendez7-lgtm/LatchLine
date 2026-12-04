@@ -60,7 +60,7 @@ export function followUpsRepo(db, businessId, receptionistAccess, resolveEntitle
       return guard(async () => {
         const lead = await db.first("SELECT id, conversation_id, emergency FROM leads WHERE id = ? AND business_id = ?", [leadId, B]);
         if (!lead || lead.emergency) return { scheduled: false, reason: "ineligible_lead" };
-        const active = await db.all("SELECT id,channel,destination FROM follow_up_consents WHERE business_id = ? AND lead_id = ? AND revoked_at IS NULL", [B, leadId]);
+        const active = await db.all("SELECT id,channel,destination,granted_at FROM follow_up_consents WHERE business_id = ? AND lead_id = ? AND revoked_at IS NULL", [B, leadId]);
         if (!active.length) return { scheduled: false, reason: "consent_required" };
         let created = 0;
         for (const c of active) {
