@@ -194,6 +194,14 @@ export function dashboardRepo(db, B) {
         const outcomes = await db.first(
           "SELECT SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) AS won, SUM(CASE WHEN status = 'lost' THEN 1 ELSE 0 END) AS lost, SUM(CASE WHEN status IN ('won','lost') THEN 1 ELSE 0 END) AS outcomeSampleSize FROM leads WHERE business_id = ? AND created_at >= ? AND created_at < ?",
           [B, start, end]);
+        // Count recipient-level notification outcomes and consented follow-up
+        // outcomes without exposing recipient addresses, message bodies, or IDs.
+        const staffRoutingOutcomes = await db.all(
+          "SELECT channel, status, COUNT(*) AS count FROM notifications WHERE business_id = ? AND created_at >= ? AND created_at < ? GROUP BY channel, status ORDER BY channel, status",
+          [B, start, end]);
+        const followUpOutcomes = await db.all(
+          "SELECT channel, status, COUNT(*) AS count FROM follow_up_jobs WHERE business_id = ? AND created_at >= ? AND created_at < ? GROUP BY channel, status ORDER BY channel, status",
+          [B, start, end]);
         return {
           range: { from, to, inclusive: true },
           sampleSize: totals.sampleSize ?? 0,
@@ -201,8 +209,12 @@ export function dashboardRepo(db, B) {
           statuses,
           categories,
           daily,
-          outcomes: { won: outcomes.won ?? 0, lost: outcomes.lost ?? 0, sampleSize: outcomes.outcomeSampleSize ?? 0 },
-          methodology: "Counts are based on leads created within the selected date range. Outcomes include only owner-entered won/lost statuses; No revenue or job value is inferred."
+          outcomes: {
+            won: outcomes.won ?? 0, lost: outcomes.lost ?? 0, sampleSize: outcomes.outcomeSampleSize ?? 0,
+            staffRouting: staffRoutingOutcomes.map((r) => ({ channel: r.channel, status: r.status, count: r.count })),
+            followUps: followUpOutcomes.map((r) => ({ channel: r.channel, status: r.status, count: r.count })),
+          },
+          methodology: "Counts are based on records created within the selected date range. Won/lost are owner-entered lead outcomes; staff-routing and follow-up outcomes count recipient-level delivery states. No revenue or job value is inferred."
         };
       });
     },
